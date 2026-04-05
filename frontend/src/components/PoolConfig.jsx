@@ -239,7 +239,11 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
 
               <div className="formula-section-title" style={{ marginTop: 12 }}>Allocatable capacity formula</div>
               <code className="formula-code">
-                {`allocatable_cpu = total_node_cpu − kube_reserved_cpu − system_reserved_cpu − daemonset_cpu\n             = ${s.nodeVCPU * 1000}m − ${s.kubeResCPUm}m − ${s.sysResCPUm}m − ${s.dsCount * s.dsAvgCPUm}m\nallocatable_mem = total_node_mem − kube_reserved_mem − system_reserved_mem − eviction_threshold − daemonset_mem\n             = ${s.nodeRamGiB * 1024} MiB − ${s.kubeResMemMiB} MiB − ${s.sysResMemMiB} MiB − ${s.evictMemMiB} MiB − ${s.dsCount * s.dsAvgMemMiB} MiB`}
+                {(() => {
+                  const allocCPU = s.nodeVCPU * 1000 - s.kubeResCPUm - s.sysResCPUm - s.dsCount * s.dsAvgCPUm;
+                  const allocMem = s.nodeRamGiB * 1024 - s.kubeResMemMiB - s.sysResMemMiB - s.evictMemMiB - s.dsCount * s.dsAvgMemMiB;
+                  return `allocatable_cpu = total_node_cpu − kube_reserved_cpu − system_reserved_cpu − daemonset_cpu\n             = ${s.nodeVCPU * 1000}m − ${s.kubeResCPUm}m − ${s.sysResCPUm}m − ${s.dsCount * s.dsAvgCPUm}m\n             = ${allocCPU}m\nallocatable_mem = total_node_mem − kube_reserved_mem − system_reserved_mem − eviction_threshold − daemonset_mem\n             = ${s.nodeRamGiB * 1024} MiB − ${s.kubeResMemMiB} MiB − ${s.sysResMemMiB} MiB − ${s.evictMemMiB} MiB − ${s.dsCount * s.dsAvgMemMiB} MiB\n             = ${allocMem} MiB (${(allocMem / 1024).toFixed(1)} GiB)`;
+                })()}
               </code>
             </div>
           )}
