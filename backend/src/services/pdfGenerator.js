@@ -143,7 +143,7 @@ async function generateSizingReport({ state, results }) {
     ['Pool', 'Enabled', 'Nodes', 'vCPU total', 'Mem (GiB)', 'Pods', 'Pods/node', 'Scale type'],
     ...POOL_ORDER.map(id => {
       const pm = POOL_META[id], p = pools[id], r = poolResults[id];
-      return [pm.label, p.enabled?'Yes':'No', t(r.finalNodes), t(r.totalClusterVCPU), t(r.totalClusterMemGiB), t(p.totalPods), t(r.podsPerNode), pm.scale];
+      return [pm.label, p.enabled?'Yes':'No', t(r.finalNodes), t(r.totalClusterVCPU), t(r.totalClusterMemGiB), t(r.totalPods), t(r.podsPerNode), pm.scale];
     }),
     ['TOTAL (workers)', '', t(clusterAgg.workerNodes), t(clusterAgg.workerVCPU), t(clusterAgg.workerMemGiB), t(clusterAgg.totalPods), '', ''],
     ['Control plane', 'Yes', t(cp.replicas), t(cp.replicas*cp.vcpu), t(cp.replicas*cp.ramGiB), '—', '—', 'Fixed'],
@@ -188,14 +188,30 @@ async function generateSizingReport({ state, results }) {
       return;
     }
 
+    // Pod profiles sub-table
+    const profiles = p.podProfiles || [];
+    if (profiles.length > 0) {
+      doc.font('Helvetica-Bold').fontSize(7.5).fillColor(C.muted).text('POD PROFILES', margin + 4, y + 2);
+      y += 14;
+      const profCols = [{ w: 100 }, { w: 45 }, { w: 45 }, { w: 55 }, { w: 55 }, { w: 55 }, { w: 60 }];
+      const profRows = [
+        ['Profile name', 'Total pods', 'CPU req (m)', 'Mem req (MiB)', 'Mem lim (MiB)', 'Eph (GiB)', 'QoS class'],
+        ...profiles.map(pr => {
+          const qos = !pr.podCPUm && !pr.podMemReq ? 'BestEffort'
+            : pr.podCPUm > 0 && pr.podMemReq > 0 && pr.podMemReq === pr.podMemLim ? 'Guaranteed'
+            : 'Burstable';
+          return [pr.name || '—', t(pr.totalPods), t(pr.podCPUm), t(pr.podMemReq), t(pr.podMemLim), t(pr.podEphGiB), qos];
+        }),
+      ];
+      y = table(doc, { x: margin, y, cols: profCols, headerBg: pm.color, rows: profRows });
+      y += 6;
+    }
+
     const detailCols = [{ w: 140 }, { w: 80 }, { w: 60 }, { w: 235 }];
     y = table(doc, { x: margin, y, cols: detailCols, headerBg: pm.color, rows: [
       ['Parameter', 'Value', 'Unit', 'Description'],
-      ['Total pods', p.totalPods, 'pods', 'Pods scheduled across all nodes in this pool'],
-      ['CPU request / pod', p.podCPUm, 'm', 'Scheduler placement driver — do not set limits for latency-sensitive pods'],
-      ['Memory request / pod', p.podMemReq, 'MiB', 'Non-compressible — pods OOM-killed if limit breached'],
-      ['Memory limit / pod', p.podMemLim, 'MiB', 'Determines QoS class. Equal to request = Guaranteed'],
-      ['QoS class', r.qos, '—', 'Guaranteed (last evicted) · Burstable · BestEffort (first evicted)'],
+      ['Total pods (all profiles)', r.totalPods, 'pods', 'Aggregate pods across all pod profiles in this pool'],
+      ['Effective QoS (worst-case)', r.qos, '—', 'Guaranteed (last evicted) · Burstable · BestEffort (first evicted)'],
       ['Max pods / node', p.maxPodsNode, 'pods', 'kubelet hard cap. Default 110; tune to 250 with /24 pod CIDR'],
       ['Node vCPU', p.nodeVCPU, 'cores', 'Logical CPUs per VM'],
       ['Node memory', p.nodeRamGiB, 'GiB', 'Total VM RAM'],
@@ -280,7 +296,7 @@ async function generateSizingReport({ state, results }) {
       const ha = fix(r.baseNodes * (1+p.failTolPct/100) * (1+p.surgePct/100), 0);
       return [
         POOL_META[id].short,
-        p.totalPods,
+        r.totalPods,
         r.podsPerNode,
         r.baseNodes,
         ha,

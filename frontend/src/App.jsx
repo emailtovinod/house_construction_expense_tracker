@@ -10,6 +10,7 @@ export default function App() {
   const {
     clusterMeta, setClusterMeta,
     pools, setPoolField, setPoolNum, togglePool, applyVmProfile, resetPool, resetAll,
+    addPodProfile, removePodProfile, updatePodProfile,
     cp, setCpField, setCpNum,
     activePool, setActivePool,
     poolResults, clusterAgg, suggestedCp,
@@ -123,6 +124,9 @@ export default function App() {
             onVmProfile={(idx) => applyVmProfile(activePool, idx)}
             onReset={() => resetPool(activePool)}
             setKubeEdited={setKubeEdited}
+            onAddProfile={() => addPodProfile(activePool)}
+            onRemoveProfile={(idx) => removePodProfile(activePool, idx)}
+            onUpdateProfile={(idx, k, v) => updatePodProfile(activePool, idx, k, v)}
           />
 
           {/* Control Plane */}

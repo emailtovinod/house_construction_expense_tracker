@@ -30,6 +30,10 @@ export function getQoS(podCPUm, podMemReq, podMemLim) {
   return 'Burstable';
 }
 
+export function podProfileDefault(name = 'Profile 1') {
+  return { name, totalPods: 10, podCPUm: 500, podMemReq: 512, podMemLim: 1024, podEphGiB: 1 };
+}
+
 export const POOL_META = {
   system:          { id: 'system',          label: 'system-pool',           short: 'System',    color: '#185FA5', bg: '#EBF4FF', taint: 'CriticalAddonsOnly=true:NoSchedule',       scaleType: 'Fixed',  cpuRatio: '1:4'      },
   general:         { id: 'general',         label: 'general-pool',          short: 'General',   color: '#0F6E56', bg: '#E1F5EE', taint: 'None — default landing zone',               scaleType: 'Auto',   cpuRatio: '1:4'      },
@@ -44,7 +48,7 @@ export const POOL_ORDER = ['system','general','cpuIntensive','memoryIntensive','
 export function poolDefaults(poolId) {
   const base = {
     enabled: true,
-    totalPods: 10, podCPUm: 500, podMemReq: 512, podMemLim: 1024, podEphGiB: 1,
+    podProfiles: [podProfileDefault()],
     vmProfileIdx: 2, nodeVCPU: 8, nodeRamGiB: 32, rootDiskGiB: 200,
     imagefsOk: true, maxPodsNode: 110,
     kubeResCPUm: calcKubeReservedCPUm(8),
@@ -58,7 +62,7 @@ export function poolDefaults(poolId) {
   };
   const overrides = {
     system: {
-      totalPods: 0, podCPUm: 100, podMemReq: 128, podMemLim: 128,
+      podProfiles: [{ name: 'System pods', totalPods: 0, podCPUm: 100, podMemReq: 128, podMemLim: 128, podEphGiB: 1 }],
       vmProfileIdx: 1, nodeVCPU: 4, nodeRamGiB: 16, rootDiskGiB: 100,
       kubeResCPUm: calcKubeReservedCPUm(4),
       kubeResMemMiB: calcKubeReservedMemMiB(16),
@@ -66,29 +70,29 @@ export function poolDefaults(poolId) {
       failTolPct: 0, surgePct: 0, minNodes: 3, maxNodes: 3,
     },
     general: {
-      totalPods: 20, podCPUm: 500, podMemReq: 512, podMemLim: 1024,
+      podProfiles: [{ name: 'General workload', totalPods: 20, podCPUm: 500, podMemReq: 512, podMemLim: 1024, podEphGiB: 1 }],
     },
     cpuIntensive: {
-      totalPods: 8, podCPUm: 4000, podMemReq: 4096, podMemLim: 8192,
+      podProfiles: [{ name: 'CPU workload', totalPods: 8, podCPUm: 4000, podMemReq: 4096, podMemLim: 8192, podEphGiB: 1 }],
       vmProfileIdx: 6, nodeVCPU: 32, nodeRamGiB: 64, rootDiskGiB: 200,
       kubeResCPUm: calcKubeReservedCPUm(32),
       kubeResMemMiB: calcKubeReservedMemMiB(64),
       sysResCPUm: 1000, maxPodsNode: 50, minNodes: 2, maxNodes: 15,
     },
     memoryIntensive: {
-      totalPods: 6, podCPUm: 2000, podMemReq: 16384, podMemLim: 20480,
+      podProfiles: [{ name: 'Memory workload', totalPods: 6, podCPUm: 2000, podMemReq: 16384, podMemLim: 20480, podEphGiB: 1 }],
       vmProfileIdx: 5, nodeVCPU: 16, nodeRamGiB: 128, rootDiskGiB: 200,
       kubeResCPUm: calcKubeReservedCPUm(16),
       kubeResMemMiB: calcKubeReservedMemMiB(128),
       maxPodsNode: 30, minNodes: 2, maxNodes: 10,
     },
     ioIntensive: {
-      totalPods: 6, podCPUm: 1000, podMemReq: 2048, podMemLim: 4096,
+      podProfiles: [{ name: 'I/O workload', totalPods: 6, podCPUm: 1000, podMemReq: 2048, podMemLim: 4096, podEphGiB: 1 }],
       vmProfileIdx: 2, nodeVCPU: 8, nodeRamGiB: 32, rootDiskGiB: 500,
       surgePct: 0, minNodes: 3, maxNodes: 9,
     },
     batch: {
-      totalPods: 15, podCPUm: 250, podMemReq: 256, podMemLim: 512,
+      podProfiles: [{ name: 'Batch jobs', totalPods: 15, podCPUm: 250, podMemReq: 256, podMemLim: 512, podEphGiB: 1 }],
       failTolPct: 50, surgePct: 10, minNodes: 0, maxNodes: 30,
     },
   };
@@ -96,32 +100,49 @@ export function poolDefaults(poolId) {
 }
 
 export function calculate(s) {
+  const profiles = s.podProfiles || [];
+  const totalPods     = profiles.reduce((sum, p) => sum + (p.totalPods  || 0), 0);
+  const totalCPUReq   = profiles.reduce((sum, p) => sum + (p.totalPods  || 0) * (p.podCPUm   || 0), 0);
+  const totalMemReq   = profiles.reduce((sum, p) => sum + (p.totalPods  || 0) * (p.podMemReq  || 0), 0);
+  const weightedAvgCPUm   = totalPods > 0 ? totalCPUReq  / totalPods : 0;
+  const weightedAvgMemReq = totalPods > 0 ? totalMemReq  / totalPods : 0;
+
   const totalNodeCPUm   = s.nodeVCPU * 1000;
   const totalNodeMemMiB = s.nodeRamGiB * 1024;
   const dsTotalCPUm     = s.dsCount * s.dsAvgCPUm;
   const dsTotalMemMiB   = s.dsCount * s.dsAvgMemMiB;
   const allocCPUm       = totalNodeCPUm   - s.kubeResCPUm  - s.sysResCPUm  - dsTotalCPUm;
   const allocMemMiB     = totalNodeMemMiB - s.kubeResMemMiB - s.sysResMemMiB - s.evictMemMiB - dsTotalMemMiB;
-  const podsByCPU       = s.podCPUm   > 0 ? Math.floor(allocCPUm   / s.podCPUm)   : s.maxPodsNode;
-  const podsByMem       = s.podMemReq > 0 ? Math.floor(allocMemMiB / s.podMemReq)  : s.maxPodsNode;
+  const podsByCPU       = weightedAvgCPUm   > 0 ? Math.floor(allocCPUm   / weightedAvgCPUm)   : s.maxPodsNode;
+  const podsByMem       = weightedAvgMemReq > 0 ? Math.floor(allocMemMiB / weightedAvgMemReq) : s.maxPodsNode;
   const podsPerNode     = Math.max(1, Math.min(podsByCPU, podsByMem, s.maxPodsNode));
-  const baseNodes       = s.totalPods > 0 ? Math.ceil(s.totalPods / podsPerNode) : 0;
+  const baseNodes       = totalPods > 0 ? Math.ceil(totalPods / podsPerNode) : 0;
   const az              = Math.max(1, s.azCount);
   const haNodes         = baseNodes * (1 + s.failTolPct / 100) * (1 + s.surgePct / 100);
   const rawFinal        = Math.ceil(haNodes / az) * az;
   const finalNodes      = Math.max(rawFinal, s.minNodes || 0);
+
+  // Worst-case QoS across all profiles
+  const qosRank = { BestEffort: 0, Burstable: 1, Guaranteed: 2 };
+  const qos = profiles.length > 0
+    ? profiles.reduce((worst, p) => {
+        const q = getQoS(p.podCPUm, p.podMemReq, p.podMemLim);
+        return qosRank[q] < qosRank[worst] ? q : worst;
+      }, 'Guaranteed')
+    : 'BestEffort';
+
   return {
     totalNodeCPUm, totalNodeMemMiB, dsTotalCPUm, dsTotalMemMiB,
     allocCPUm, allocMemMiB, podsByCPU, podsByMem, podsPerNode,
     bindingConstraint: podsByCPU <= podsByMem ? 'CPU' : 'Memory',
-    baseNodes, finalNodes,
+    baseNodes, finalNodes, totalPods,
     totalClusterVCPU:   finalNodes * s.nodeVCPU,
     totalClusterMemGiB: finalNodes * s.nodeRamGiB,
-    podAggrCPUm:        s.totalPods * s.podCPUm,
-    podAggrMemGiB:      +(s.totalPods * s.podMemReq / 1024).toFixed(1),
-    qos: getQoS(s.podCPUm, s.podMemReq, s.podMemLim),
+    podAggrCPUm:        totalCPUReq,
+    podAggrMemGiB:      +(totalMemReq / 1024).toFixed(1),
+    qos,
     isOverReserved: allocCPUm < 0 || allocMemMiB < 0,
-    isLowDensity:   podsPerNode < 5 && !(allocCPUm < 0 || allocMemMiB < 0) && s.totalPods > 0,
+    isLowDensity:   podsPerNode < 5 && !(allocCPUm < 0 || allocMemMiB < 0) && totalPods > 0,
   };
 }
 
@@ -141,7 +162,7 @@ export function aggregateCluster(pools, poolResults, cp) {
     workerNodes    += r.finalNodes;
     workerVCPU     += r.totalClusterVCPU;
     workerMemGiB   += r.totalClusterMemGiB;
-    totalPods      += pools[id].totalPods;
+    totalPods      += r.totalPods;
     totalPodsCPUm  += r.podAggrCPUm;
     totalPodsMemGiB += r.podAggrMemGiB;
   });

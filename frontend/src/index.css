@@ -334,6 +334,99 @@ html, body, #root { height: 100%; font-family: var(--font-sans); background: var
 .binding-chip.mem { background: #EEEDFE; color: #534AB7; }
 .binding-detail { font-size: 11px; color: var(--c-hint); font-family: var(--font-mono); }
 
+/* ── Pod Profile Cards ─────────────────────────────────────────────────────── */
+.pod-profile-card {
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  background: var(--c-bg);
+}
+.pod-profile-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.pod-profile-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: 20px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.pod-profile-name-input {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 500;
+  font-family: var(--font-sans);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+  padding: 5px 9px;
+  color: var(--c-text);
+  min-width: 0;
+}
+.pod-profile-name-input:focus { outline: none; border-color: var(--c-teal-lt); box-shadow: 0 0 0 2px rgba(29,158,117,0.12); }
+.pod-profile-remove-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  color: var(--c-muted);
+  font-size: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.15s;
+  line-height: 1;
+}
+.pod-profile-remove-btn:hover { background: #FFF0F0; border-color: #E24B4A; color: #E24B4A; }
+
+/* Add Another Pod Profile button */
+.add-profile-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--c-teal);
+  background: var(--c-teal-bg);
+  border: 1px dashed var(--c-teal-lt);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  width: 100%;
+  justify-content: center;
+  transition: all 0.15s;
+  letter-spacing: 0.01em;
+}
+.add-profile-btn:hover { background: #c8eddf; border-style: solid; }
+.add-profile-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--c-teal);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+/* Single-column field grid */
+.field-grid-1 { display: grid; grid-template-columns: 1fr; gap: 12px 16px; max-width: 220px; }
+
 /* ── Control Plane ─────────────────────────────────────────────────────────── */
 .cp-guidance-table { background: #EBF4FF; border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 14px; }
 .cp-guidance-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #185FA5; margin-bottom: 8px; }

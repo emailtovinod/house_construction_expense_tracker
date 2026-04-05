@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   calcKubeReservedMemMiB, calcKubeReservedCPUm,
   calculate, aggregateCluster, poolDefaults, cpSuggested,
-  POOL_ORDER, VM_PROFILES,
+  podProfileDefault, POOL_ORDER, VM_PROFILES,
 } from '../utils/calculations';
 
 function initPools() {
@@ -76,6 +76,38 @@ export function useCalculator() {
     setKubeEdited({});
   }, []);
 
+  // ── Pod profile management ──────────────────────────────────────────────────
+  const addPodProfile = useCallback((poolId) => {
+    setPools(prev => {
+      const profiles = prev[poolId].podProfiles || [];
+      const newProfile = podProfileDefault(`Profile ${profiles.length + 1}`);
+      return { ...prev, [poolId]: { ...prev[poolId], podProfiles: [...profiles, newProfile] } };
+    });
+  }, []);
+
+  const removePodProfile = useCallback((poolId, profileIndex) => {
+    setPools(prev => {
+      const profiles = prev[poolId].podProfiles || [];
+      if (profiles.length <= 1) return prev;
+      const newProfiles = profiles.filter((_, i) => i !== profileIndex);
+      return { ...prev, [poolId]: { ...prev[poolId], podProfiles: newProfiles } };
+    });
+  }, []);
+
+  const updatePodProfile = useCallback((poolId, profileIndex, key, val) => {
+    setPools(prev => {
+      const profiles = [...(prev[poolId].podProfiles || [])];
+      if (key === 'name') {
+        profiles[profileIndex] = { ...profiles[profileIndex], name: val };
+      } else {
+        const n = parseFloat(val);
+        if (isNaN(n)) return prev;
+        profiles[profileIndex] = { ...profiles[profileIndex], [key]: n };
+      }
+      return { ...prev, [poolId]: { ...prev[poolId], podProfiles: profiles } };
+    });
+  }, []);
+
   // ── Control plane setters ───────────────────────────────────────────────────
   const setCpField = useCallback((key, val) => setCp(prev => ({ ...prev, [key]: val })), []);
   const setCpNum   = useCallback((key, raw) => {
@@ -111,6 +143,7 @@ export function useCalculator() {
   return {
     clusterMeta, setClusterMeta,
     pools, setPoolField, setPoolNum, togglePool, applyVmProfile, resetPool, resetAll,
+    addPodProfile, removePodProfile, updatePodProfile,
     cp, setCpField, setCpNum,
     activePool, setActivePool,
     poolResults, clusterAgg, suggestedCp,
