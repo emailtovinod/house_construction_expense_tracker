@@ -11,6 +11,7 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
   const recs = generateRecommendations(poolId, s, r);
   const profiles = s.podProfiles || [];
   const totalPods = r.totalPods;
+  const podSectionTag = `Pod-level · ${profiles.length} profile${profiles.length !== 1 ? 's' : ''} · ${totalPods} total pods`;
 
   return (
     <div className="pool-config">
@@ -67,7 +68,7 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
       )}
 
       {/* ── Section 1: Pod Workload ── */}
-      <SectionCard id={`${poolId}-pod`} title="Pod workload inputs" tag={`Pod-level · ${profiles.length} profile${profiles.length !== 1 ? 's' : ''} · ${totalPods} total pods`}
+      <SectionCard id={`${poolId}-pod`} title="Pod workload inputs" tag={podSectionTag}
         accent={meta.color} open={open.pod} onToggle={() => tog('pod')}>
 
         {/* Pod profiles */}

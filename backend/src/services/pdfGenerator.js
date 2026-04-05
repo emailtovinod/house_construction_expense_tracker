@@ -143,7 +143,7 @@ async function generateSizingReport({ state, results }) {
     ['Pool', 'Enabled', 'Nodes', 'vCPU total', 'Mem (GiB)', 'Pods', 'Pods/node', 'Scale type'],
     ...POOL_ORDER.map(id => {
       const pm = POOL_META[id], p = pools[id], r = poolResults[id];
-      return [pm.label, p.enabled?'Yes':'No', t(r.finalNodes), t(r.totalClusterVCPU), t(r.totalClusterMemGiB), t(r.totalPods), t(r.podsPerNode), pm.scale];
+      return [pm.label, p.enabled ? 'Yes' : 'No', t(r.finalNodes), t(r.totalClusterVCPU), t(r.totalClusterMemGiB), t(r.totalPods), t(r.podsPerNode), pm.scale];
     }),
     ['TOTAL (workers)', '', t(clusterAgg.workerNodes), t(clusterAgg.workerVCPU), t(clusterAgg.workerMemGiB), t(clusterAgg.totalPods), '', ''],
     ['Control plane', 'Yes', t(cp.replicas), t(cp.replicas*cp.vcpu), t(cp.replicas*cp.ramGiB), '—', '—', 'Fixed'],
@@ -216,7 +216,7 @@ async function generateSizingReport({ state, results }) {
       ['Node vCPU', p.nodeVCPU, 'cores', 'Logical CPUs per VM'],
       ['Node memory', p.nodeRamGiB, 'GiB', 'Total VM RAM'],
       ['Root disk', p.rootDiskGiB, 'GiB', 'OS + kubelet + logs VMDK'],
-      ['Separate imagefs', p.imagefsOk?'Yes':'No', '—', 'Dedicated VMDK for /var/lib/containerd'],
+      ['Separate imagefs', p.imagefsOk ? 'Yes' : 'No', '—', 'Dedicated VMDK for /var/lib/containerd'],
       ['kube-reserved CPU', p.kubeResCPUm, 'm', 'GKE formula: 6% first vCPU + 1% each additional'],
       ['kube-reserved memory', p.kubeResMemMiB, 'MiB', 'GKE tiered: 25%/20%/10%/6%/2% by RAM tier'],
       ['system-reserved CPU', p.sysResCPUm, 'm', 'OS kernel, sshd, journald'],
