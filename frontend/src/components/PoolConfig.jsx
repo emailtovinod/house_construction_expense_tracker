@@ -1,0 +1,191 @@
+import { useState } from 'react';
+import { VM_PROFILES, POOL_META, generateRecommendations } from "../utils/calculations";
+import { Field, ToggleField, SubSection, SectionCard } from './Field';
+
+
+export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, onReset, setKubeEdited }) {
+  const meta = POOL_META[poolId];
+  const [open, setOpen] = useState({ pod: true, node: true, res: false, ha: false });
+  const tog = key => setOpen(p => ({ ...p, [key]: !p[key] }));
+
+  const recs = generateRecommendations(poolId, s, r);
+
+  return (
+    <div className="pool-config">
+
+      {/* Pool info bar */}
+      <div className="pool-info-bar" style={{ borderColor: meta.color, background: meta.bg + '60' }}>
+        <div className="pool-info-left">
+          <div className="pool-info-dot" style={{ background: meta.color }} />
+          <div>
+            <div className="pool-info-name" style={{ color: meta.color }}>{meta.label}</div>
+            <div className="pool-info-meta">
+              <span>CPU:RAM ratio {meta.cpuRatio}</span>
+              <span className="sep">·</span>
+              <span>Scale: {meta.scaleType}</span>
+              <span className="sep">·</span>
+              <span className="taint-chip">Taint: {meta.taint}</span>
+            </div>
+          </div>
+        </div>
+        <div className="pool-info-right">
+          <div className="pool-kpi">
+            <span className="kpi-val" style={{ color: meta.color }}>{r.finalNodes}</span>
+            <span className="kpi-lbl">nodes</span>
+          </div>
+          <div className="pool-kpi">
+            <span className="kpi-val">{r.podsPerNode}</span>
+            <span className="kpi-lbl">pods/node</span>
+          </div>
+          <div className="pool-kpi">
+            <span className="kpi-val">{Math.max(r.allocCPUm, 0)}m</span>
+            <span className="kpi-lbl">alloc CPU</span>
+          </div>
+          <div className="pool-kpi">
+            <span className="kpi-val">{(Math.max(r.allocMemMiB, 0) / 1024).toFixed(1)}</span>
+            <span className="kpi-lbl">alloc GiB</span>
+          </div>
+          <button className="reset-pool-btn" onClick={onReset}>↺ Reset pool</button>
+        </div>
+      </div>
+
+      {/* Recommendations inline */}
+      {recs.some(r => r.type !== 'success') && (
+        <div className="pool-recs-inline">
+          {recs.filter(r => r.type !== 'success').map((rec, i) => {
+            const cls = { danger: 'rec-d', warning: 'rec-w', info: 'rec-i' }[rec.type];
+            return (
+              <div key={i} className={`rec-inline ${cls}`}>
+                <span className="rec-inline-icon">{rec.type === 'danger' ? '⚠' : rec.type === 'warning' ? '●' : '→'}</span>
+                <span>{rec.text}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ── Section 1: Pod Workload ── */}
+      <SectionCard id={`${poolId}-pod`} title="Pod workload inputs" tag="Pod-level · not container-level"
+        accent={meta.color} open={open.pod} onToggle={() => tog('pod')}>
+        <div className="field-grid-3">
+          <Field label="Total pods" desc="Total pods to schedule across all nodes in this pool." value={s.totalPods} onChange={v => onNum('totalPods', v)} unit="pods" />
+          <Field label="CPU request / pod" desc="Millicores per pod. The Kubernetes scheduler uses this to determine which node can accept the pod." value={s.podCPUm} onChange={v => onNum('podCPUm', v)} unit="m" />
+          <Field label="Memory request / pod" desc="MiB of memory per pod. Memory is non-compressible — pods are OOM-killed when usage exceeds the limit." value={s.podMemReq} onChange={v => onNum('podMemReq', v)} unit="MiB" />
+        </div>
+        <div className="field-grid-3" style={{ marginTop: 12 }}>
+          <Field label="Memory limit / pod" desc="Hard memory ceiling. Equal to request = Guaranteed QoS (evicted last). Higher = Burstable. Unset = BestEffort (evicted first)." value={s.podMemLim} onChange={v => onNum('podMemLim', v)} unit="MiB" />
+          <Field label="Ephemeral storage / pod" desc="Log and emptyDir space per pod. Pods exceeding this are evicted immediately with no grace period." value={s.podEphGiB} onChange={v => onNum('podEphGiB', v)} unit="GiB" />
+          <Field label="Max pods / node" desc="kubelet hard cap per node. Default: 110. Tune to 250 with /24 pod CIDR. Affects required node count directly." value={s.maxPodsNode} onChange={v => onNum('maxPodsNode', v)} unit="pods" />
+        </div>
+
+        {/* Binding constraint indicator */}
+        <div className="binding-row">
+          <span className="binding-label">Binding constraint:</span>
+          <span className={`binding-chip ${r.bindingConstraint === 'CPU' ? 'cpu' : 'mem'}`}>
+            {r.bindingConstraint}-bound
+          </span>
+          <span className="binding-detail">
+            pods by CPU: {r.podsByCPU} · pods by memory: {r.podsByMem} · effective: {r.podsPerNode}/node
+          </span>
+        </div>
+      </SectionCard>
+
+      {/* ── Section 2: Node Hardware ── */}
+      <SectionCard id={`${poolId}-node`} title="Node hardware configuration" tag="vSphere VM template"
+        accent={meta.color} open={open.node} onToggle={() => tog('node')}>
+        <div className="field-wrap wide" style={{ marginBottom: 12 }}>
+          <div className="field-label-row"><span className="field-label">vSphere VM profile</span></div>
+          <select value={s.vmProfileIdx}
+            onChange={e => onVmProfile(+e.target.value)}
+            className="profile-select">
+            {VM_PROFILES.map((p, i) => <option key={i} value={i}>{p.label}</option>)}
+          </select>
+          <span className="field-hint">Selecting a profile auto-fills vCPU and RAM and resets kube-reserved formula values.</span>
+        </div>
+        <div className="field-grid-3">
+          <Field label="Node vCPU" desc="Total logical CPUs on the VM. Auto-recalculates kube-reserved CPU on change." value={s.nodeVCPU} onChange={v => { onNum('nodeVCPU', v); onVmProfile(0); }} unit="cores" />
+          <Field label="Node memory" desc="Total VM RAM. Auto-recalculates kube-reserved memory using GKE tiered formula." value={s.nodeRamGiB} onChange={v => { onNum('nodeRamGiB', v); onVmProfile(0); }} unit="GiB" />
+          <Field label="Root disk (VMDK)" desc="OS disk. Hosts kernel, kubelet scratch, container logs, and emptyDir volumes." value={s.rootDiskGiB} onChange={v => onNum('rootDiskGiB', v)} unit="GiB" />
+        </div>
+        <div className="field-grid-2" style={{ marginTop: 12 }}>
+          <ToggleField label="Separate imagefs disk" desc="Mount /var/lib/containerd on a dedicated VMDK on a separate vSphere datastore. Prevents image churn from exhausting the OS root disk. Strongly recommended." value={s.imagefsOk} onChange={v => onField('imagefsOk', v)} />
+          <div className="field-wrap">
+            <div className="field-label-row"><span className="field-label">Scale type</span></div>
+            <span className="field-hint" style={{ marginTop: 6 }}>
+              This pool uses <strong>{meta.scaleType}</strong> scaling.
+              {meta.scaleType === 'Fixed'  && ' Node count is fixed — no autoscaler. Always 3 nodes (one per AZ).'}
+              {meta.scaleType === 'Auto'   && ' Cluster Autoscaler manages node count between min/max bounds.'}
+              {meta.scaleType === 'Manual' && ' Stateful pool — scale manually. Avoid autoscaler on stateful workloads.'}
+            </span>
+          </div>
+        </div>
+        <div className="field-grid-3" style={{ marginTop: 12 }}>
+          <Field label="Min nodes" desc="Minimum node count for this pool. System pool is fixed at 3 (1/AZ). Batch pool can scale to 0." value={s.minNodes} onChange={v => onNum('minNodes', v)} unit="nodes" min={0} />
+          <Field label="Max nodes" desc="Maximum node count this pool can scale to. Applied as a ceiling on the autoscaler." value={s.maxNodes} onChange={v => onNum('maxNodes', v)} unit="nodes" min={0} />
+          <div className="field-wrap">
+            <div className="field-label-row"><span className="field-label">Effective range</span></div>
+            <span className="field-hint" style={{ marginTop: 6 }}>
+              <strong>{s.minNodes}</strong> — <strong>{s.maxNodes}</strong> nodes. Current calculation: <strong style={{ color: meta.color }}>{r.finalNodes} nodes</strong>.
+            </span>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* ── Section 3: Resource Reservations ── */}
+      <SectionCard id={`${poolId}-res`} title="Resource reservations" tag="Auto-populated · GKE tiered formula · Editable"
+        accent={meta.color} open={open.res} onToggle={() => tog('res')}>
+
+        <SubSection accent="#E24B4A" title="kube-reserved" subtitle="— kubelet · kube-proxy · containerd" />
+        <div className="field-grid-3" style={{ marginBottom: 14 }}>
+          <Field label="CPU" desc="Auto: 6% of first vCPU + 1% each additional. Enforced via cgroup /kubelet.slice." value={s.kubeResCPUm} onChange={v => { onNum('kubeResCPUm', v); setKubeEdited(p => ({ ...p, [poolId]: { ...p[poolId], cpu: true } })); }} unit="m" />
+          <Field label="Memory" desc="Auto: 25% first 4GiB + 20% next 4GiB + 10% next 8GiB + 6% up to 128GiB + 2% above." value={s.kubeResMemMiB} onChange={v => { onNum('kubeResMemMiB', v); setKubeEdited(p => ({ ...p, [poolId]: { ...p[poolId], mem: true } })); }} unit="MiB" />
+          <Field label="Ephemeral" desc="kubelet scratch space and container log buffer. Default: 1GiB." value={s.kubeResEphGiB} onChange={v => onNum('kubeResEphGiB', v)} unit="GiB" />
+        </div>
+
+        <SubSection accent="#EF9F27" title="system-reserved" subtitle="— OS kernel · sshd · journald · systemd" />
+        <div className="field-grid-3" style={{ marginBottom: 14 }}>
+          <Field label="CPU" desc="OS baseline: Ubuntu 500m, RHEL 600m. Without this, the kernel competes with kubelet for CPU." value={s.sysResCPUm} onChange={v => onNum('sysResCPUm', v)} unit="m" />
+          <Field label="Memory" desc="OS baseline: Ubuntu 512MiB, RHEL 768MiB. OOM-killing sshd renders the node unrecoverable remotely." value={s.sysResMemMiB} onChange={v => onNum('sysResMemMiB', v)} unit="MiB" />
+          <Field label="Ephemeral" desc="OS log directory, /tmp, and swap space. Default: 1GiB." value={s.sysResEphGiB} onChange={v => onNum('sysResEphGiB', v)} unit="GiB" />
+        </div>
+
+        <SubSection accent="#BA7517" title="Eviction thresholds" subtitle="— hard floor before kubelet evicts pods" />
+        <div className="field-grid-2" style={{ marginBottom: 14 }}>
+          <Field label="Memory floor" desc="Kubelet evicts pods immediately when node available memory falls below this. Excluded from schedulable capacity." value={s.evictMemMiB} onChange={v => onNum('evictMemMiB', v)} unit="MiB" />
+          <Field label="Nodefs threshold" desc="Pod eviction triggers when root filesystem free space drops below this %. Also set inode threshold to 5% in kubelet config separately." value={s.evictDiskPct} onChange={v => onNum('evictDiskPct', v)} unit="%" />
+        </div>
+
+        <SubSection accent="#7F77DD" title="DaemonSet overhead" subtitle="— one pod per node on every node" />
+        <div className="field-grid-3">
+          <Field label="DaemonSet count" desc="Total cluster-wide DaemonSets. Typical production: CNI(1) + CSI(1-2) + node-exporter(1) + Fluentbit(1) + Falco(1) = 5-7." value={s.dsCount} onChange={v => onNum('dsCount', v)} unit="sets" />
+          <Field label="Avg CPU / DaemonSet" desc="Average CPU request per DaemonSet pod. CNI: 50-200m. node-exporter: 50m. Fluentbit: 100m. Falco: 200-500m." value={s.dsAvgCPUm} onChange={v => onNum('dsAvgCPUm', v)} unit="m" />
+          <Field label="Avg memory / DaemonSet" desc="Average memory per DaemonSet pod. Full stack typically totals 500MiB–1.5GiB per node." value={s.dsAvgMemMiB} onChange={v => onNum('dsAvgMemMiB', v)} unit="MiB" />
+        </div>
+        <div className="ds-summary">
+          <span>Total DaemonSet CPU: <strong>{s.dsCount * s.dsAvgCPUm}m</strong></span>
+          <span>Total DaemonSet memory: <strong>{s.dsCount * s.dsAvgMemMiB} MiB</strong></span>
+          <span>Pod slots consumed: <strong>{s.dsCount}</strong></span>
+        </div>
+      </SectionCard>
+
+      {/* ── Section 4: HA & Topology ── */}
+      <SectionCard id={`${poolId}-ha`} title="HA & topology" tag="vSphere clusters / datacenters"
+        accent={meta.color} open={open.ha} onToggle={() => tog('ha')}>
+        <div className="field-grid-3">
+          <Field label="Availability zones" desc="vSphere clusters/DCs. Node count rounds up to AZ multiple for even distribution. Production minimum: 3." value={s.azCount} onChange={v => onNum('azCount', v)} unit="zones" min={1} />
+          <Field label="Failure tolerance" desc="% of nodes that can fail without disruption. 33% = N+1 in 3-zone cluster. Multiplied onto base node count." value={s.failTolPct} onChange={v => onNum('failTolPct', v)} unit="%" min={0} />
+          <Field label="Surge capacity" desc="Rolling upgrade headroom. Allows draining nodes without pod disruption. GKE/EKS default: 25%. Applied as final multiplier." value={s.surgePct} onChange={v => onNum('surgePct', v)} unit="%" min={0} />
+        </div>
+        <div className="derivation-box" style={{ marginTop: 12 }}>
+          <div className="derivation-box-title" style={{ color: meta.color }}>Node count derivation — {meta.label}</div>
+          <code style={{ color: meta.color + 'cc' }}>
+            base = ⌈{s.totalPods} pods ÷ {r.podsPerNode} pods/node⌉ = {r.baseNodes} nodes{'\n'}
+            + failure tolerance ({s.failTolPct}%) + surge ({s.surgePct}%){'\n'}
+            = {Math.ceil(r.baseNodes * (1 + s.failTolPct/100) * (1 + s.surgePct/100))} nodes → min({s.minNodes}) applied{'\n'}
+            rounded to {s.azCount}-zone multiple → <strong>{r.finalNodes} nodes</strong>
+          </code>
+        </div>
+      </SectionCard>
+    </div>
+  );
+}
