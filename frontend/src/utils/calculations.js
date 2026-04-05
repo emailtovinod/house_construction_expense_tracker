@@ -31,8 +31,42 @@ export function getQoS(podCPUm, podMemReq, podMemLim) {
 }
 
 export function podProfileDefault(name = 'Profile 1') {
-  return { name, totalPods: 10, podCPUm: 500, podMemReq: 512, podMemLim: 1024, podEphGiB: 1 };
+  return { name, totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '' };
 }
+
+// Node type profiles — sets VM size defaults and describes intended workload class
+export const NODE_TYPE_PROFILES = [
+  {
+    id: 'general',
+    label: 'General',
+    desc: 'Balanced 1:4 CPU:RAM · REST APIs, microservices',
+    vmProfileIdx: 2, nodeVCPU: 8, nodeRamGiB: 32,
+  },
+  {
+    id: 'cpu',
+    label: 'CPU',
+    desc: 'Compute-optimised 1:2 CPU:RAM · ML inference, encoding',
+    vmProfileIdx: 6, nodeVCPU: 32, nodeRamGiB: 64,
+  },
+  {
+    id: 'memory',
+    label: 'Memory',
+    desc: 'Memory-optimised 1:8 CPU:RAM · JVM, Spark, caches',
+    vmProfileIdx: 5, nodeVCPU: 16, nodeRamGiB: 128,
+  },
+  {
+    id: 'io',
+    label: 'I/O',
+    desc: 'Storage-optimised 1:4 + NVMe · databases, Kafka',
+    vmProfileIdx: 2, nodeVCPU: 8, nodeRamGiB: 32, rootDiskGiB: 500,
+  },
+  {
+    id: 'batch',
+    label: 'Batch',
+    desc: 'Batch/job workloads 1:4 · ETL, CI runners',
+    vmProfileIdx: 2, nodeVCPU: 8, nodeRamGiB: 32,
+  },
+];
 
 export const POOL_META = {
   system:          { id: 'system',          label: 'system-pool',           short: 'System',    color: '#185FA5', bg: '#EBF4FF', taint: 'CriticalAddonsOnly=true:NoSchedule',       scaleType: 'Fixed',  cpuRatio: '1:4'      },
@@ -62,7 +96,7 @@ export function poolDefaults(poolId) {
   };
   const overrides = {
     system: {
-      podProfiles: [{ name: 'System pods', totalPods: 0, podCPUm: 100, podMemReq: 128, podMemLim: 128, podEphGiB: 1 }],
+      podProfiles: [{ name: 'System pods', totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '' }],
       vmProfileIdx: 1, nodeVCPU: 4, nodeRamGiB: 16, rootDiskGiB: 100,
       kubeResCPUm: calcKubeReservedCPUm(4),
       kubeResMemMiB: calcKubeReservedMemMiB(16),
@@ -70,29 +104,29 @@ export function poolDefaults(poolId) {
       failTolPct: 0, surgePct: 0, minNodes: 3, maxNodes: 3,
     },
     general: {
-      podProfiles: [{ name: 'General workload', totalPods: 20, podCPUm: 500, podMemReq: 512, podMemLim: 1024, podEphGiB: 1 }],
+      podProfiles: [{ name: 'General workload', totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '' }],
     },
     cpuIntensive: {
-      podProfiles: [{ name: 'CPU workload', totalPods: 8, podCPUm: 4000, podMemReq: 4096, podMemLim: 8192, podEphGiB: 1 }],
+      podProfiles: [{ name: 'CPU workload', totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '' }],
       vmProfileIdx: 6, nodeVCPU: 32, nodeRamGiB: 64, rootDiskGiB: 200,
       kubeResCPUm: calcKubeReservedCPUm(32),
       kubeResMemMiB: calcKubeReservedMemMiB(64),
       sysResCPUm: 1000, maxPodsNode: 50, minNodes: 2, maxNodes: 15,
     },
     memoryIntensive: {
-      podProfiles: [{ name: 'Memory workload', totalPods: 6, podCPUm: 2000, podMemReq: 16384, podMemLim: 20480, podEphGiB: 1 }],
+      podProfiles: [{ name: 'Memory workload', totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '' }],
       vmProfileIdx: 5, nodeVCPU: 16, nodeRamGiB: 128, rootDiskGiB: 200,
       kubeResCPUm: calcKubeReservedCPUm(16),
       kubeResMemMiB: calcKubeReservedMemMiB(128),
       maxPodsNode: 30, minNodes: 2, maxNodes: 10,
     },
     ioIntensive: {
-      podProfiles: [{ name: 'I/O workload', totalPods: 6, podCPUm: 1000, podMemReq: 2048, podMemLim: 4096, podEphGiB: 1 }],
+      podProfiles: [{ name: 'I/O workload', totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '' }],
       vmProfileIdx: 2, nodeVCPU: 8, nodeRamGiB: 32, rootDiskGiB: 500,
       surgePct: 0, minNodes: 3, maxNodes: 9,
     },
     batch: {
-      podProfiles: [{ name: 'Batch jobs', totalPods: 15, podCPUm: 250, podMemReq: 256, podMemLim: 512, podEphGiB: 1 }],
+      podProfiles: [{ name: 'Batch jobs', totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '' }],
       failTolPct: 50, surgePct: 10, minNodes: 0, maxNodes: 30,
     },
   };
@@ -101,9 +135,9 @@ export function poolDefaults(poolId) {
 
 export function calculate(s) {
   const profiles = s.podProfiles || [];
-  const totalPods     = profiles.reduce((sum, p) => sum + (p.totalPods  || 0), 0);
-  const totalCPUReq   = profiles.reduce((sum, p) => sum + (p.totalPods  || 0) * (p.podCPUm   || 0), 0);
-  const totalMemReq   = profiles.reduce((sum, p) => sum + (p.totalPods  || 0) * (p.podMemReq  || 0), 0);
+  const totalPods     = profiles.reduce((sum, p) => sum + (parseFloat(p.totalPods)  || 0), 0);
+  const totalCPUReq   = profiles.reduce((sum, p) => sum + (parseFloat(p.totalPods)  || 0) * (parseFloat(p.podCPUm)   || 0), 0);
+  const totalMemReq   = profiles.reduce((sum, p) => sum + (parseFloat(p.totalPods)  || 0) * (parseFloat(p.podMemReq)  || 0), 0);
   const weightedAvgCPUm   = totalPods > 0 ? totalCPUReq  / totalPods : 0;
   const weightedAvgMemReq = totalPods > 0 ? totalMemReq  / totalPods : 0;
 
@@ -126,7 +160,7 @@ export function calculate(s) {
   const qosRank = { BestEffort: 0, Burstable: 1, Guaranteed: 2 };
   const qos = profiles.length > 0
     ? profiles.reduce((worst, p) => {
-        const q = getQoS(p.podCPUm, p.podMemReq, p.podMemLim);
+        const q = getQoS(parseFloat(p.podCPUm) || 0, parseFloat(p.podMemReq) || 0, parseFloat(p.podMemLim) || 0);
         return qosRank[q] < qosRank[worst] ? q : worst;
       }, 'Guaranteed')
     : 'BestEffort';
@@ -159,6 +193,7 @@ export function aggregateCluster(pools, poolResults, cp) {
   POOL_ORDER.forEach(id => {
     if (!pools[id].enabled) return;
     const r = poolResults[id];
+    if (!r) return;  // skip pools without calculated results
     workerNodes    += r.finalNodes;
     workerVCPU     += r.totalClusterVCPU;
     workerMemGiB   += r.totalClusterMemGiB;

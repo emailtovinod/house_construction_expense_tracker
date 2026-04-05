@@ -480,3 +480,123 @@ html, body, #root { height: 100%; font-family: var(--font-sans); background: var
 .hstat:last-child { border-right: none; }
 .hstat-val { font-size: 16px; font-weight: 700; font-family: var(--font-mono); color: var(--c-text); line-height: 1; }
 .hstat-lbl { font-size: 9px; color: var(--c-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* ── Calculate button ─────────────────────────────────────────────────────── */
+.calculate-nodes-btn {
+  display: block;
+  width: 100%;
+  margin: 16px 0 10px;
+  padding: 12px 18px;
+  background: var(--c-teal);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: background 0.15s, box-shadow 0.15s;
+  box-shadow: 0 2px 8px rgba(15,110,86,0.25);
+  letter-spacing: 0.02em;
+}
+.calculate-nodes-btn:hover {
+  background: var(--c-teal-lt);
+  box-shadow: 0 4px 12px rgba(15,110,86,0.35);
+}
+.calculate-nodes-btn:active { background: #0a5540; }
+
+/* ── Per-profile reset button ─────────────────────────────────────────────── */
+.pod-profile-reset-btn {
+  padding: 2px 7px;
+  font-size: 13px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--c-teal);
+  cursor: pointer;
+  transition: all 0.15s;
+  line-height: 1.4;
+}
+.pod-profile-reset-btn:hover {
+  background: var(--c-teal-bg);
+  border-color: var(--c-teal-lt);
+}
+
+/* ── Formula panel (Resource Reservations) ────────────────────────────────── */
+.formula-panel {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  background: #F8F9FC;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+}
+.formula-why {
+  font-size: 11px;
+  color: var(--c-muted);
+  line-height: 1.6;
+  margin-bottom: 8px;
+}
+.formula-toggle-btn {
+  font-size: 11px;
+  color: var(--c-teal);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.formula-toggle-btn:hover { color: var(--c-teal-lt); }
+.formula-box {
+  margin-top: 10px;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid #e0e4ed;
+  border-radius: var(--radius-sm);
+}
+.formula-box-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--c-muted);
+  margin-bottom: 10px;
+}
+.formula-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--c-text);
+  margin-bottom: 4px;
+}
+.formula-code {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #374151;
+  background: #F8F9FC;
+  border: 1px solid #e0e4ed;
+  border-radius: 4px;
+  padding: 8px 10px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+/* ── Summary panel flash animation ───────────────────────────────────────── */
+@keyframes summary-flash-anim {
+  0%   { box-shadow: 0 0 0 0 rgba(29,158,117,0.5); }
+  50%  { box-shadow: 0 0 0 6px rgba(29,158,117,0.15); }
+  100% { box-shadow: var(--shadow-md); }
+}
+.summary-panel.summary-flash {
+  animation: summary-flash-anim 0.8s ease-out;
+}
+
+/* ── Binding row empty state ──────────────────────────────────────────────── */
+.binding-row-empty {
+  opacity: 0.7;
+}
+
+/* ── Field grid 1-col ─────────────────────────────────────────────────────── */
+.field-grid-1 { display: grid; grid-template-columns: 1fr; gap: 12px; }

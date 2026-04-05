@@ -10,7 +10,7 @@ export default function PoolTabs({ pools, activePool, onSelect, onToggle, poolRe
           const active   = activePool === id;
           const enabled  = pools[id].enabled;
           const r        = poolResults[id];
-          const hasWarn  = r.isOverReserved || r.isLowDensity;
+          const hasWarn  = r && (r.isOverReserved || r.isLowDensity);
           return (
             <div key={id} className={`pool-tab${active ? ' active' : ''}${!enabled ? ' disabled' : ''}`}
               style={{ '--tab-color': meta.color, '--tab-bg': meta.bg }}>
@@ -29,7 +29,7 @@ export default function PoolTabs({ pools, activePool, onSelect, onToggle, poolRe
                 <span className="pool-tab-label">{meta.label}</span>
                 {enabled && (
                   <div className="pool-tab-stats">
-                    <span className="pool-stat">{r.finalNodes}<span className="pool-stat-unit">n</span></span>
+                    <span className="pool-stat">{r ? r.finalNodes : '—'}<span className="pool-stat-unit">n</span></span>
                     <span className="pool-stat-sep">·</span>
                     <span className="pool-stat">{pools[id].totalPods}<span className="pool-stat-unit">p</span></span>
                   </div>
