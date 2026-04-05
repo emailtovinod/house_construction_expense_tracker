@@ -3,12 +3,15 @@ import { VM_PROFILES, POOL_META, generateRecommendations } from "../utils/calcul
 import { Field, ToggleField, SubSection, SectionCard } from './Field';
 
 
-export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, onReset, setKubeEdited }) {
+export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, onReset, setKubeEdited, onAddProfile, onRemoveProfile, onUpdateProfile }) {
   const meta = POOL_META[poolId];
   const [open, setOpen] = useState({ pod: true, node: true, res: false, ha: false });
   const tog = key => setOpen(p => ({ ...p, [key]: !p[key] }));
 
   const recs = generateRecommendations(poolId, s, r);
+  const profiles = s.podProfiles || [];
+  const totalPods = r.totalPods;
+  const podSectionTag = `Pod-level · ${profiles.length} profile${profiles.length !== 1 ? 's' : ''} · ${totalPods} total pods`;
 
   return (
     <div className="pool-config">
@@ -65,16 +68,50 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
       )}
 
       {/* ── Section 1: Pod Workload ── */}
-      <SectionCard id={`${poolId}-pod`} title="Pod workload inputs" tag="Pod-level · not container-level"
+      <SectionCard id={`${poolId}-pod`} title="Pod workload inputs" tag={podSectionTag}
         accent={meta.color} open={open.pod} onToggle={() => tog('pod')}>
-        <div className="field-grid-3">
-          <Field label="Total pods" desc="Total pods to schedule across all nodes in this pool." value={s.totalPods} onChange={v => onNum('totalPods', v)} unit="pods" />
-          <Field label="CPU request / pod" desc="Millicores per pod. The Kubernetes scheduler uses this to determine which node can accept the pod." value={s.podCPUm} onChange={v => onNum('podCPUm', v)} unit="m" />
-          <Field label="Memory request / pod" desc="MiB of memory per pod. Memory is non-compressible — pods are OOM-killed when usage exceeds the limit." value={s.podMemReq} onChange={v => onNum('podMemReq', v)} unit="MiB" />
-        </div>
-        <div className="field-grid-3" style={{ marginTop: 12 }}>
-          <Field label="Memory limit / pod" desc="Hard memory ceiling. Equal to request = Guaranteed QoS (evicted last). Higher = Burstable. Unset = BestEffort (evicted first)." value={s.podMemLim} onChange={v => onNum('podMemLim', v)} unit="MiB" />
-          <Field label="Ephemeral storage / pod" desc="Log and emptyDir space per pod. Pods exceeding this are evicted immediately with no grace period." value={s.podEphGiB} onChange={v => onNum('podEphGiB', v)} unit="GiB" />
+
+        {/* Pod profiles */}
+        {profiles.map((profile, idx) => (
+          <div key={idx} className="pod-profile-card">
+            <div className="pod-profile-header">
+              <div className="pod-profile-badge" style={{ background: meta.color + '20', color: meta.color }}>
+                Profile {idx + 1}
+              </div>
+              <input
+                className="pod-profile-name-input"
+                value={profile.name}
+                onChange={e => onUpdateProfile(idx, 'name', e.target.value)}
+                placeholder={`Profile ${idx + 1}`}
+              />
+              {profiles.length > 1 && (
+                <button
+                  className="pod-profile-remove-btn"
+                  onClick={() => onRemoveProfile(idx)}
+                  title="Remove this pod profile"
+                >✕</button>
+              )}
+            </div>
+            <div className="field-grid-3" style={{ marginTop: 10 }}>
+              <Field label="Total pods" desc="Total pods to schedule across all nodes in this pool for this profile." value={profile.totalPods} onChange={v => onUpdateProfile(idx, 'totalPods', v)} unit="pods" />
+              <Field label="CPU request / pod" desc="Millicores per pod. The Kubernetes scheduler uses this to determine which node can accept the pod." value={profile.podCPUm} onChange={v => onUpdateProfile(idx, 'podCPUm', v)} unit="m" />
+              <Field label="Memory request / pod" desc="MiB of memory per pod. Memory is non-compressible — pods are OOM-killed when usage exceeds the limit." value={profile.podMemReq} onChange={v => onUpdateProfile(idx, 'podMemReq', v)} unit="MiB" />
+            </div>
+            <div className="field-grid-2" style={{ marginTop: 10 }}>
+              <Field label="Memory limit / pod" desc="Hard memory ceiling. Equal to request = Guaranteed QoS (evicted last). Higher = Burstable. Unset = BestEffort (evicted first)." value={profile.podMemLim} onChange={v => onUpdateProfile(idx, 'podMemLim', v)} unit="MiB" />
+              <Field label="Ephemeral storage / pod" desc="Log and emptyDir space per pod. Pods exceeding this are evicted immediately with no grace period." value={profile.podEphGiB} onChange={v => onUpdateProfile(idx, 'podEphGiB', v)} unit="GiB" />
+            </div>
+          </div>
+        ))}
+
+        {/* Add Another Pod Profile button */}
+        <button className="add-profile-btn" onClick={onAddProfile}>
+          <span className="add-profile-icon">+</span>
+          Add Another Pod Profile
+        </button>
+
+        {/* Max pods / node — pool-level setting */}
+        <div className="field-grid-1" style={{ marginTop: 14 }}>
           <Field label="Max pods / node" desc="kubelet hard cap per node. Default: 110. Tune to 250 with /24 pod CIDR. Affects required node count directly." value={s.maxPodsNode} onChange={v => onNum('maxPodsNode', v)} unit="pods" />
         </div>
 
@@ -179,7 +216,7 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
         <div className="derivation-box" style={{ marginTop: 12 }}>
           <div className="derivation-box-title" style={{ color: meta.color }}>Node count derivation — {meta.label}</div>
           <code style={{ color: meta.color + 'cc' }}>
-            base = ⌈{s.totalPods} pods ÷ {r.podsPerNode} pods/node⌉ = {r.baseNodes} nodes{'\n'}
+            base = ⌈{totalPods} pods ÷ {r.podsPerNode} pods/node⌉ = {r.baseNodes} nodes{'\n'}
             + failure tolerance ({s.failTolPct}%) + surge ({s.surgePct}%){'\n'}
             = {Math.ceil(r.baseNodes * (1 + s.failTolPct/100) * (1 + s.surgePct/100))} nodes → min({s.minNodes}) applied{'\n'}
             rounded to {s.azCount}-zone multiple → <strong>{r.finalNodes} nodes</strong>
