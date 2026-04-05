@@ -2,7 +2,7 @@
 FROM node:20-alpine
 
 # Install dumb-init for proper PID 1 signal handling
-RUN apk add --no-cache dumb-init
+RUN apk add --no-cache dumb-init wget
 
 # Create non-root user for security
 RUN addgroup -g 1001 -S nodejs && adduser -S nodeapp -u 1001
