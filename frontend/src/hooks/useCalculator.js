@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   calcKubeReservedMemMiB, calcKubeReservedCPUm,
   calculate, aggregateCluster, poolDefaults, cpSuggested,
-  podProfileDefault, POOL_ORDER, VM_PROFILES,
+  podProfileDefault, POOL_ORDER, VM_PROFILES, NODE_TYPE_PROFILES,
 } from '../utils/calculations';
 
 function initPools() {
@@ -31,6 +31,9 @@ export function useCalculator() {
 
   // Track which pool fields have been manually edited (to prevent formula re-override)
   const [kubeEdited, setKubeEdited] = useState({}); // { poolId: { cpu: bool, mem: bool } }
+
+  // On-demand calculated results — only populated after user clicks "Calculate"
+  const [calculatedResults, setCalculatedResults] = useState({});
 
   // ── Pool field setters ──────────────────────────────────────────────────────
   const setPoolField = useCallback((poolId, key, val) => {
@@ -64,9 +67,27 @@ export function useCalculator() {
     }
   }, []);
 
+  // Apply a Node Type preset — sets VM profile and hardware defaults
+  const applyNodeType = useCallback((poolId, nodeTypeId) => {
+    const profile = NODE_TYPE_PROFILES.find(p => p.id === nodeTypeId);
+    if (!profile) return;
+    setPools(prev => ({
+      ...prev,
+      [poolId]: {
+        ...prev[poolId],
+        vmProfileIdx: profile.vmProfileIdx,
+        nodeVCPU: profile.nodeVCPU,
+        nodeRamGiB: profile.nodeRamGiB,
+        ...(profile.rootDiskGiB !== undefined ? { rootDiskGiB: profile.rootDiskGiB } : {}),
+      },
+    }));
+    setKubeEdited(prev => ({ ...prev, [poolId]: { cpu: false, mem: false } }));
+  }, []);
+
   const resetPool = useCallback((poolId) => {
     setPools(prev => ({ ...prev, [poolId]: poolDefaults(poolId) }));
     setKubeEdited(prev => ({ ...prev, [poolId]: { cpu: false, mem: false } }));
+    setCalculatedResults(prev => { const next = { ...prev }; delete next[poolId]; return next; });
   }, []);
 
   const resetAll = useCallback(() => {
@@ -74,6 +95,7 @@ export function useCalculator() {
     setCp(CP_DEFAULTS);
     setClusterMeta(CLUSTER_DEFAULTS);
     setKubeEdited({});
+    setCalculatedResults({});
   }, []);
 
   // ── Pod profile management ──────────────────────────────────────────────────
@@ -83,6 +105,8 @@ export function useCalculator() {
       const newProfile = podProfileDefault(`Profile ${profiles.length + 1}`);
       return { ...prev, [poolId]: { ...prev[poolId], podProfiles: [...profiles, newProfile] } };
     });
+    // Clear calculated result so user must re-calculate
+    setCalculatedResults(prev => { const next = { ...prev }; delete next[poolId]; return next; });
   }, []);
 
   const removePodProfile = useCallback((poolId, profileIndex) => {
@@ -92,6 +116,8 @@ export function useCalculator() {
       const newProfiles = profiles.filter((_, i) => i !== profileIndex);
       return { ...prev, [poolId]: { ...prev[poolId], podProfiles: newProfiles } };
     });
+    // Clear calculated result so user must re-calculate
+    setCalculatedResults(prev => { const next = { ...prev }; delete next[poolId]; return next; });
   }, []);
 
   const updatePodProfile = useCallback((poolId, profileIndex, key, val) => {
@@ -100,11 +126,34 @@ export function useCalculator() {
       if (key === 'name') {
         profiles[profileIndex] = { ...profiles[profileIndex], name: val };
       } else {
-        const n = parseFloat(val);
-        if (isNaN(n)) return prev;
-        profiles[profileIndex] = { ...profiles[profileIndex], [key]: n };
+        // Allow empty string to persist so the field shows blank; only convert for calculations
+        if (val !== '' && isNaN(parseFloat(val))) return prev;
+        profiles[profileIndex] = { ...profiles[profileIndex], [key]: val === '' ? '' : parseFloat(val) };
       }
       return { ...prev, [poolId]: { ...prev[poolId], podProfiles: profiles } };
+    });
+  }, []);
+
+  // Reset a single pod profile's numeric fields to empty values (preserves name)
+  const resetPodProfile = useCallback((poolId, profileIndex) => {
+    setPools(prev => {
+      const profiles = [...(prev[poolId].podProfiles || [])];
+      profiles[profileIndex] = {
+        ...profiles[profileIndex],
+        totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '',
+      };
+      return { ...prev, [poolId]: { ...prev[poolId], podProfiles: profiles } };
+    });
+    // Clear calculated result so user must re-calculate
+    setCalculatedResults(prev => { const next = { ...prev }; delete next[poolId]; return next; });
+  }, []);
+
+  // On-demand pool calculation — triggered by user clicking the Calculate button
+  const calculatePool = useCallback((poolId) => {
+    setPools(currentPools => {
+      const result = calculate(currentPools[poolId]);
+      setCalculatedResults(prev => ({ ...prev, [poolId]: result }));
+      return currentPools; // no change to pools
     });
   }, []);
 
@@ -130,11 +179,10 @@ export function useCalculator() {
     ...POOL_ORDER.map(id => pools[id]?.nodeRamGiB),
   ]);
 
-  // ── Compute all pool results ────────────────────────────────────────────────
-  const poolResults = {};
-  POOL_ORDER.forEach(id => { poolResults[id] = calculate(pools[id]); });
+  // poolResults only contains results for pools that have been explicitly calculated
+  const poolResults = calculatedResults;
 
-  // ── Cluster aggregate ───────────────────────────────────────────────────────
+  // ── Cluster aggregate — only sums pools with calculated results ─────────────
   const clusterAgg = aggregateCluster(pools, poolResults, cp);
 
   // ── Suggest control plane size when worker count changes significantly ──────
@@ -142,8 +190,9 @@ export function useCalculator() {
 
   return {
     clusterMeta, setClusterMeta,
-    pools, setPoolField, setPoolNum, togglePool, applyVmProfile, resetPool, resetAll,
-    addPodProfile, removePodProfile, updatePodProfile,
+    pools, setPoolField, setPoolNum, togglePool, applyVmProfile, applyNodeType, resetPool, resetAll,
+    addPodProfile, removePodProfile, updatePodProfile, resetPodProfile,
+    calculatePool,
     cp, setCpField, setCpNum,
     activePool, setActivePool,
     poolResults, clusterAgg, suggestedCp,

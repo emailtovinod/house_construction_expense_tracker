@@ -1,3 +1,4 @@
+import { useState, useEffect, useRef } from 'react';
 import { POOL_ORDER, POOL_META, generateRecommendations } from '../utils/calculations';
 
 const REC = {
@@ -8,6 +9,7 @@ const REC = {
 };
 
 function CapBar({ r, s }) {
+  if (!r) return null;
   const cpu = r.totalNodeCPUm, mem = r.totalNodeMemMiB;
   const mkBar = (segs, total) => total <= 0 ? null : (
     <div className="cap-bar">
@@ -75,6 +77,7 @@ function PoolRow({ id, pool, result, active }) {
       <span className="pool-row-off">disabled</span>
     </div>
   );
+  const hasResult = !!result;
   return (
     <div className={`pool-row-item${active ? ' active-pool-row' : ''}`} style={active ? { borderLeft: `3px solid ${meta.color}` } : {}}>
       <div className="pool-row-dot" style={{ background: meta.color }} />
@@ -83,9 +86,9 @@ function PoolRow({ id, pool, result, active }) {
         <span className="pool-row-scale" style={{ color: meta.color }}>{meta.scaleType}</span>
       </div>
       <div className="pool-row-nums">
-        <span className="pool-num" title="Required nodes">{result.finalNodes}<span className="pool-num-unit">n</span></span>
-        <span className="pool-num" title="vCPU total">{result.totalClusterVCPU}<span className="pool-num-unit">c</span></span>
-        <span className="pool-num" title="Memory GiB">{result.totalClusterMemGiB}<span className="pool-num-unit">G</span></span>
+        <span className="pool-num" title="Required nodes">{hasResult ? result.finalNodes : '—'}<span className="pool-num-unit">n</span></span>
+        <span className="pool-num" title="vCPU total">{hasResult ? result.totalClusterVCPU : '—'}<span className="pool-num-unit">c</span></span>
+        <span className="pool-num" title="Memory GiB">{hasResult ? result.totalClusterMemGiB : '—'}<span className="pool-num-unit">G</span></span>
       </div>
     </div>
   );
@@ -96,20 +99,37 @@ export default function SummaryPanel({ activePool, pools, poolResults, clusterAg
   const activeS = pools[activePool];
   const qosColors = { Guaranteed: '#0F6E56', Burstable: '#854F0B', BestEffort: '#991b1b' };
 
-  // All recommendations across enabled pools
+  // Flash animation when a new calculation completes
+  const prevResultsRef = useRef(poolResults);
+  const [flashing, setFlashing] = useState(false);
+  useEffect(() => {
+    const prevKeys = Object.keys(prevResultsRef.current);
+    const currKeys = Object.keys(poolResults);
+    const hasNewCalc = currKeys.some(k => !prevResultsRef.current[k]);
+    prevResultsRef.current = poolResults;
+    if (hasNewCalc || currKeys.length > prevKeys.length) {
+      setFlashing(true);
+      const t = setTimeout(() => setFlashing(false), 800);
+      return () => clearTimeout(t);
+    }
+  }, [poolResults]);
+
+  // All recommendations across enabled pools that have been calculated
   const allRecs = [];
   POOL_ORDER.forEach(id => {
     if (!pools[id].enabled) return;
-    generateRecommendations(id, pools[id], poolResults[id])
+    const r = poolResults[id];
+    if (!r) return;
+    generateRecommendations(id, pools[id], r)
       .filter(r => r.type !== 'success')
       .forEach(r => allRecs.push(r));
   });
 
   return (
-    <aside className="summary-panel">
+    <aside className={`summary-panel${flashing ? ' summary-flash' : ''}`}>
       <div className="summary-header">
         <span className="summary-title">Cluster summary</span>
-        <span className="summary-reactive">Live · reactive</span>
+        <span className="summary-reactive">Updates on Calculate</span>
       </div>
 
       {/* Grand total metrics */}
@@ -169,64 +189,77 @@ export default function SummaryPanel({ activePool, pools, poolResults, clusterAg
         </div>
       </div>
 
-      {/* Active pool node capacity bar */}
+      {/* Active pool node capacity bar — only shown after calculation */}
       <CapBar r={activeR} s={activeS} />
 
       {/* Active pool breakdown */}
-      <div className="breakdown-section">
-        <div className="breakdown-title">Active pool — reservation breakdown</div>
-        <table className="breakdown-table">
-          <tbody>
-            {[
-              ['kube-reserved CPU',   `${activeS.kubeResCPUm}m`],
-              ['system-reserved CPU', `${activeS.sysResCPUm}m`],
-              ['DaemonSet total CPU', `${activeR.dsTotalCPUm}m`],
-              ['Allocatable CPU',     `${Math.max(activeR.allocCPUm,0)}m`, '#0F6E56'],
-              [null],
-              ['kube-reserved mem',   `${activeS.kubeResMemMiB} MiB`],
-              ['system-reserved mem', `${activeS.sysResMemMiB} MiB`],
-              ['eviction threshold',  `${activeS.evictMemMiB} MiB`],
-              ['DaemonSet total mem', `${activeR.dsTotalMemMiB} MiB`],
-              ['Allocatable memory',  `${(Math.max(activeR.allocMemMiB,0)/1024).toFixed(1)} GiB`, '#0F6E56'],
-            ].map((row, i) => row[0] === null ? (
-              <tr key={i}><td colSpan={2}><div style={{ height: 6 }} /></td></tr>
-            ) : (
-              <tr key={i}>
-                <td className="bd-key">{row[0]}</td>
-                <td className="bd-val" style={{ color: row[2] || 'inherit' }}>{row[1]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {activeR ? (
+        <div className="breakdown-section">
+          <div className="breakdown-title">Active pool — reservation breakdown</div>
+          <table className="breakdown-table">
+            <tbody>
+              {[
+                ['kube-reserved CPU',   `${activeS.kubeResCPUm}m`],
+                ['system-reserved CPU', `${activeS.sysResCPUm}m`],
+                ['DaemonSet total CPU', `${activeR.dsTotalCPUm}m`],
+                ['Allocatable CPU',     `${Math.max(activeR.allocCPUm,0)}m`, '#0F6E56'],
+                [null],
+                ['kube-reserved mem',   `${activeS.kubeResMemMiB} MiB`],
+                ['system-reserved mem', `${activeS.sysResMemMiB} MiB`],
+                ['eviction threshold',  `${activeS.evictMemMiB} MiB`],
+                ['DaemonSet total mem', `${activeR.dsTotalMemMiB} MiB`],
+                ['Allocatable memory',  `${(Math.max(activeR.allocMemMiB,0)/1024).toFixed(1)} GiB`, '#0F6E56'],
+              ].map((row, i) => row[0] === null ? (
+                <tr key={i}><td colSpan={2}><div style={{ height: 6 }} /></td></tr>
+              ) : (
+                <tr key={i}>
+                  <td className="bd-key">{row[0]}</td>
+                  <td className="bd-val" style={{ color: row[2] || 'inherit' }}>{row[1]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="breakdown-section">
+          <div className="breakdown-title">Active pool — reservation breakdown</div>
+          <div style={{ fontSize: 12, color: 'var(--c-hint)', padding: '10px 0', textAlign: 'center' }}>
+            Click "Calculate Number of Nodes required in the Pool" to see results
+          </div>
+        </div>
+      )}
 
       {/* Active pool metrics */}
-      <div className="agg-section">
-        <div className="breakdown-title">Active pool — per-node metrics</div>
-        <div className="agg-grid">
-          {[
-            ['Pods / node', activeR.podsPerNode, activeR.bindingConstraint + '-bound'],
-            ['Required nodes', activeR.finalNodes, 'incl. HA + surge'],
-            ['Pod CPU total', `${activeR.podAggrCPUm}m`, 'requested'],
-            ['Pod mem total', `${activeR.podAggrMemGiB} GiB`, 'requested'],
-          ].map(([l, v, u]) => (
-            <div key={l} className="agg-cell">
-              <div className="agg-label">{l}</div>
-              <div className="agg-val">{v} <span className="agg-unit">{u}</span></div>
-            </div>
-          ))}
+      {activeR ? (
+        <div className="agg-section">
+          <div className="breakdown-title">Active pool — per-node metrics</div>
+          <div className="agg-grid">
+            {[
+              ['Pods / node', activeR.podsPerNode, activeR.bindingConstraint + '-bound'],
+              ['Required nodes', activeR.finalNodes, 'incl. HA + surge'],
+              ['Pod CPU total', `${activeR.podAggrCPUm}m`, 'requested'],
+              ['Pod mem total', `${activeR.podAggrMemGiB} GiB`, 'requested'],
+            ].map(([l, v, u]) => (
+              <div key={l} className="agg-cell">
+                <div className="agg-label">{l}</div>
+                <div className="agg-val">{v} <span className="agg-unit">{u}</span></div>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {/* QoS */}
-      <div className="qos-badge-wrap">
-        <span className="qos-label">Active pool QoS:</span>
-        <span className="qos-badge" style={{
-          background: (qosColors[activeR.qos] || '#555') + '20',
-          color: qosColors[activeR.qos] || '#555',
-          border: `1px solid ${(qosColors[activeR.qos] || '#555')}40`,
-        }}>{activeR.qos}</span>
-      </div>
+      {activeR && (
+        <div className="qos-badge-wrap">
+          <span className="qos-label">Active pool QoS:</span>
+          <span className="qos-badge" style={{
+            background: (qosColors[activeR.qos] || '#555') + '20',
+            color: qosColors[activeR.qos] || '#555',
+            border: `1px solid ${(qosColors[activeR.qos] || '#555')}40`,
+          }}>{activeR.qos}</span>
+        </div>
+      )}
 
       {/* Cross-pool recommendations */}
       {allRecs.length > 0 && (
@@ -248,7 +281,7 @@ export default function SummaryPanel({ activePool, pools, poolResults, clusterAg
           )}
         </div>
       )}
-      {allRecs.length === 0 && (
+      {allRecs.length === 0 && Object.keys(poolResults).length > 0 && (
         <div className="recs-section">
           <div className="rec-item" style={{ background: '#f0fdf4', borderLeft: '3px solid #1D9E75' }}>
             <span className="rec-icon" style={{ color: '#0F6E56' }}>✓</span>

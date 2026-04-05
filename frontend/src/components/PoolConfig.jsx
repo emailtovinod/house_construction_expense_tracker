@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { VM_PROFILES, POOL_META, generateRecommendations } from "../utils/calculations";
+import { VM_PROFILES, POOL_META, NODE_TYPE_PROFILES, generateRecommendations } from "../utils/calculations";
 import { Field, ToggleField, SubSection, SectionCard } from './Field';
 
 
-export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, onReset, setKubeEdited, onAddProfile, onRemoveProfile, onUpdateProfile }) {
+export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, onNodeType, onReset, onCalculate, setKubeEdited, onAddProfile, onRemoveProfile, onUpdateProfile, onResetProfile }) {
   const meta = POOL_META[poolId];
   const [open, setOpen] = useState({ pod: true, node: true, res: false, ha: false });
+  const [formulaOpen, setFormulaOpen] = useState(false);
   const tog = key => setOpen(p => ({ ...p, [key]: !p[key] }));
 
-  const recs = generateRecommendations(poolId, s, r);
+  const recs = generateRecommendations(poolId, s, r || {});
   const profiles = s.podProfiles || [];
-  const totalPods = r.totalPods;
+  const hasResult = !!r;
+  const totalPods = hasResult ? r.totalPods : profiles.reduce((sum, p) => sum + (parseFloat(p.totalPods) || 0), 0);
   const podSectionTag = `Pod-level · ${profiles.length} profile${profiles.length !== 1 ? 's' : ''} · ${totalPods} total pods`;
 
   return (
@@ -33,19 +35,19 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
         </div>
         <div className="pool-info-right">
           <div className="pool-kpi">
-            <span className="kpi-val" style={{ color: meta.color }}>{r.finalNodes}</span>
+            <span className="kpi-val" style={{ color: meta.color }}>{hasResult ? r.finalNodes : '—'}</span>
             <span className="kpi-lbl">nodes</span>
           </div>
           <div className="pool-kpi">
-            <span className="kpi-val">{r.podsPerNode}</span>
+            <span className="kpi-val">{hasResult ? r.podsPerNode : '—'}</span>
             <span className="kpi-lbl">pods/node</span>
           </div>
           <div className="pool-kpi">
-            <span className="kpi-val">{Math.max(r.allocCPUm, 0)}m</span>
+            <span className="kpi-val">{hasResult ? `${Math.max(r.allocCPUm, 0)}m` : '—'}</span>
             <span className="kpi-lbl">alloc CPU</span>
           </div>
           <div className="pool-kpi">
-            <span className="kpi-val">{(Math.max(r.allocMemMiB, 0) / 1024).toFixed(1)}</span>
+            <span className="kpi-val">{hasResult ? (Math.max(r.allocMemMiB, 0) / 1024).toFixed(1) : '—'}</span>
             <span className="kpi-lbl">alloc GiB</span>
           </div>
           <button className="reset-pool-btn" onClick={onReset}>↺ Reset pool</button>
@@ -53,7 +55,7 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
       </div>
 
       {/* Recommendations inline */}
-      {recs.some(r => r.type !== 'success') && (
+      {hasResult && recs.some(r => r.type !== 'success') && (
         <div className="pool-recs-inline">
           {recs.filter(r => r.type !== 'success').map((rec, i) => {
             const cls = { danger: 'rec-d', warning: 'rec-w', info: 'rec-i' }[rec.type];
@@ -84,6 +86,11 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
                 onChange={e => onUpdateProfile(idx, 'name', e.target.value)}
                 placeholder={`Profile ${idx + 1}`}
               />
+              <button
+                className="pod-profile-reset-btn"
+                onClick={() => onResetProfile(idx)}
+                title="Reset this profile to empty values"
+              >↺</button>
               {profiles.length > 1 && (
                 <button
                   className="pod-profile-remove-btn"
@@ -115,21 +122,49 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
           <Field label="Max pods / node" desc="kubelet hard cap per node. Default: 110. Tune to 250 with /24 pod CIDR. Affects required node count directly." value={s.maxPodsNode} onChange={v => onNum('maxPodsNode', v)} unit="pods" />
         </div>
 
-        {/* Binding constraint indicator */}
-        <div className="binding-row">
-          <span className="binding-label">Binding constraint:</span>
-          <span className={`binding-chip ${r.bindingConstraint === 'CPU' ? 'cpu' : 'mem'}`}>
-            {r.bindingConstraint}-bound
-          </span>
-          <span className="binding-detail">
-            pods by CPU: {r.podsByCPU} · pods by memory: {r.podsByMem} · effective: {r.podsPerNode}/node
-          </span>
-        </div>
+        {/* Calculate button */}
+        <button className="calculate-nodes-btn" onClick={onCalculate}>
+          Calculate Number of Nodes required in the Pool
+        </button>
+
+        {/* Binding constraint indicator — only shown after calculation */}
+        {hasResult ? (
+          <div className="binding-row">
+            <span className="binding-label">Binding constraint:</span>
+            <span className={`binding-chip ${r.bindingConstraint === 'CPU' ? 'cpu' : 'mem'}`}>
+              {r.bindingConstraint}-bound
+            </span>
+            <span className="binding-detail">
+              pods by CPU: {r.podsByCPU} · pods by memory: {r.podsByMem} · effective: {r.podsPerNode}/node
+            </span>
+          </div>
+        ) : (
+          <div className="binding-row binding-row-empty">
+            <span className="binding-label">Binding constraint:</span>
+            <span className="binding-detail" style={{ color: 'var(--c-hint)' }}>Click Calculate to see results</span>
+          </div>
+        )}
       </SectionCard>
 
       {/* ── Section 2: Node Hardware ── */}
       <SectionCard id={`${poolId}-node`} title="Node hardware configuration" tag="vSphere VM template"
         accent={meta.color} open={open.node} onToggle={() => tog('node')}>
+
+        {/* Node Type dropdown */}
+        <div className="field-wrap wide" style={{ marginBottom: 12 }}>
+          <div className="field-label-row"><span className="field-label">Node Type</span></div>
+          <select
+            defaultValue=""
+            onChange={e => { if (e.target.value) onNodeType(e.target.value); }}
+            className="profile-select">
+            <option value="" disabled>Select a node type to apply defaults…</option>
+            {NODE_TYPE_PROFILES.map(p => (
+              <option key={p.id} value={p.id}>{p.label} — {p.desc}</option>
+            ))}
+          </select>
+          <span className="field-hint">Selecting a node type sets VM size defaults for that workload class. You can still override individual values below.</span>
+        </div>
+
         <div className="field-wrap wide" style={{ marginBottom: 12 }}>
           <div className="field-label-row"><span className="field-label">vSphere VM profile</span></div>
           <select value={s.vmProfileIdx}
@@ -162,7 +197,7 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
           <div className="field-wrap">
             <div className="field-label-row"><span className="field-label">Effective range</span></div>
             <span className="field-hint" style={{ marginTop: 6 }}>
-              <strong>{s.minNodes}</strong> — <strong>{s.maxNodes}</strong> nodes. Current calculation: <strong style={{ color: meta.color }}>{r.finalNodes} nodes</strong>.
+              <strong>{s.minNodes}</strong> — <strong>{s.maxNodes}</strong> nodes. Current calculation: <strong style={{ color: meta.color }}>{hasResult ? `${r.finalNodes} nodes` : '—'}</strong>.
             </span>
           </div>
         </div>
@@ -177,6 +212,37 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
           <Field label="CPU" desc="Auto: 6% of first vCPU + 1% each additional. Enforced via cgroup /kubelet.slice." value={s.kubeResCPUm} onChange={v => { onNum('kubeResCPUm', v); setKubeEdited(p => ({ ...p, [poolId]: { ...p[poolId], cpu: true } })); }} unit="m" />
           <Field label="Memory" desc="Auto: 25% first 4GiB + 20% next 4GiB + 10% next 8GiB + 6% up to 128GiB + 2% above." value={s.kubeResMemMiB} onChange={v => { onNum('kubeResMemMiB', v); setKubeEdited(p => ({ ...p, [poolId]: { ...p[poolId], mem: true } })); }} unit="MiB" />
           <Field label="Ephemeral" desc="kubelet scratch space and container log buffer. Default: 1GiB." value={s.kubeResEphGiB} onChange={v => onNum('kubeResEphGiB', v)} unit="GiB" />
+        </div>
+
+        {/* Formula description panel */}
+        <div className="formula-panel">
+          <p className="formula-why">
+            Resource reservations ensure the kubelet, system daemons, and DaemonSets have guaranteed CPU and memory.
+            Without them, workload pods could starve critical node processes, leading to node instability.
+          </p>
+          <button className="formula-toggle-btn" onClick={() => setFormulaOpen(p => !p)}>
+            {formulaOpen ? 'Hide formulas ▾' : 'Show formulas ▸'}
+          </button>
+          {formulaOpen && (
+            <div className="formula-box">
+              <div className="formula-box-title">How reservations are calculated</div>
+
+              <div className="formula-section-title">kube-reserved CPU formula</div>
+              <code className="formula-code">
+                {`kube_cpu = 6% × first 1 vCPU + 1% × each additional vCPU\nExample: For ${s.nodeVCPU} vCPU → 60m + (${s.nodeVCPU} - 1) × 10m = ${s.kubeResCPUm}m`}
+              </code>
+
+              <div className="formula-section-title" style={{ marginTop: 12 }}>kube-reserved Memory formula (GKE tiered)</div>
+              <code className="formula-code">
+                {`kube_mem = 25% of first 4 GiB\n         + 20% of next 4 GiB   (4–8 GiB)\n         + 10% of next 8 GiB   (8–16 GiB)\n         + 6%  of next 112 GiB  (16–128 GiB)\n         + 2%  above 128 GiB\nExample: For ${s.nodeRamGiB} GiB → ${s.kubeResMemMiB} MiB`}
+              </code>
+
+              <div className="formula-section-title" style={{ marginTop: 12 }}>Allocatable capacity formula</div>
+              <code className="formula-code">
+                {`allocatable_cpu = total_node_cpu − kube_reserved_cpu − system_reserved_cpu − daemonset_cpu\n             = ${s.nodeVCPU * 1000}m − ${s.kubeResCPUm}m − ${s.sysResCPUm}m − ${s.dsCount * s.dsAvgCPUm}m\nallocatable_mem = total_node_mem − kube_reserved_mem − system_reserved_mem − eviction_threshold − daemonset_mem\n             = ${s.nodeRamGiB * 1024} MiB − ${s.kubeResMemMiB} MiB − ${s.sysResMemMiB} MiB − ${s.evictMemMiB} MiB − ${s.dsCount * s.dsAvgMemMiB} MiB`}
+              </code>
+            </div>
+          )}
         </div>
 
         <SubSection accent="#EF9F27" title="system-reserved" subtitle="— OS kernel · sshd · journald · systemd" />
@@ -213,15 +279,17 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
           <Field label="Failure tolerance" desc="% of nodes that can fail without disruption. 33% = N+1 in 3-zone cluster. Multiplied onto base node count." value={s.failTolPct} onChange={v => onNum('failTolPct', v)} unit="%" min={0} />
           <Field label="Surge capacity" desc="Rolling upgrade headroom. Allows draining nodes without pod disruption. GKE/EKS default: 25%. Applied as final multiplier." value={s.surgePct} onChange={v => onNum('surgePct', v)} unit="%" min={0} />
         </div>
-        <div className="derivation-box" style={{ marginTop: 12 }}>
-          <div className="derivation-box-title" style={{ color: meta.color }}>Node count derivation — {meta.label}</div>
-          <code style={{ color: meta.color + 'cc' }}>
-            base = ⌈{totalPods} pods ÷ {r.podsPerNode} pods/node⌉ = {r.baseNodes} nodes{'\n'}
-            + failure tolerance ({s.failTolPct}%) + surge ({s.surgePct}%){'\n'}
-            = {Math.ceil(r.baseNodes * (1 + s.failTolPct/100) * (1 + s.surgePct/100))} nodes → min({s.minNodes}) applied{'\n'}
-            rounded to {s.azCount}-zone multiple → <strong>{r.finalNodes} nodes</strong>
-          </code>
-        </div>
+        {hasResult && (
+          <div className="derivation-box" style={{ marginTop: 12 }}>
+            <div className="derivation-box-title" style={{ color: meta.color }}>Node count derivation — {meta.label}</div>
+            <code style={{ color: meta.color + 'cc' }}>
+              base = ⌈{totalPods} pods ÷ {r.podsPerNode} pods/node⌉ = {r.baseNodes} nodes{'\n'}
+              + failure tolerance ({s.failTolPct}%) + surge ({s.surgePct}%){'\n'}
+              = {Math.ceil(r.baseNodes * (1 + s.failTolPct/100) * (1 + s.surgePct/100))} nodes → min({s.minNodes}) applied{'\n'}
+              rounded to {s.azCount}-zone multiple → <strong>{r.finalNodes} nodes</strong>
+            </code>
+          </div>
+        )}
       </SectionCard>
     </div>
   );

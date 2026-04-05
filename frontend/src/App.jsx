@@ -9,8 +9,9 @@ import './index.css';
 export default function App() {
   const {
     clusterMeta, setClusterMeta,
-    pools, setPoolField, setPoolNum, togglePool, applyVmProfile, resetPool, resetAll,
-    addPodProfile, removePodProfile, updatePodProfile,
+    pools, setPoolField, setPoolNum, togglePool, applyVmProfile, applyNodeType, resetPool, resetAll,
+    addPodProfile, removePodProfile, updatePodProfile, resetPodProfile,
+    calculatePool,
     cp, setCpField, setCpNum,
     activePool, setActivePool,
     poolResults, clusterAgg, suggestedCp,
@@ -122,11 +123,14 @@ export default function App() {
             onField={(k, v) => setPoolField(activePool, k, v)}
             onNum={(k, v)   => setPoolNum(activePool, k, v)}
             onVmProfile={(idx) => applyVmProfile(activePool, idx)}
+            onNodeType={(id) => applyNodeType(activePool, id)}
             onReset={() => resetPool(activePool)}
+            onCalculate={() => calculatePool(activePool)}
             setKubeEdited={setKubeEdited}
             onAddProfile={() => addPodProfile(activePool)}
             onRemoveProfile={(idx) => removePodProfile(activePool, idx)}
             onUpdateProfile={(idx, k, v) => updatePodProfile(activePool, idx, k, v)}
+            onResetProfile={(idx) => resetPodProfile(activePool, idx)}
           />
 
           {/* Control Plane */}
