@@ -12,11 +12,9 @@ RUN npm run build
 # ── Stage 2: Serve ────────────────────────────────────────────────────────────
 FROM nginx:1.25-alpine
 
-# Remove default nginx config
-RUN rm /etc/nginx/conf.d/default.conf
-
-# Copy custom nginx config
-COPY nginx.conf /etc/nginx/conf.d/app.conf
+# Copy custom nginx config (overwrites the default so the nginx entrypoint
+# scripts, e.g. 10-listen-on-ipv6-by-default.sh, can still find default.conf)
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 # Copy built React app
 COPY --from=builder /app/dist /usr/share/nginx/html
