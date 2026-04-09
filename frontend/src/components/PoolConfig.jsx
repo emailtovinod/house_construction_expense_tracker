@@ -195,11 +195,11 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
         {hasResult ? (
           <div className="binding-row">
             <span className="binding-label">Binding constraint:</span>
-            <span className={`binding-chip ${r.bindingConstraint === 'CPU' ? 'cpu' : 'mem'}`}>
+            <span className={`binding-chip ${r.bindingConstraint === 'CPU' ? 'cpu' : r.bindingConstraint === 'Memory' ? 'mem' : 'maxpods'}`}>
               {r.bindingConstraint}-bound
             </span>
             <span className="binding-detail">
-              pods by CPU: {r.podsByCPU} · pods by memory: {r.podsByMem} · effective: {r.podsPerNode}/node
+              pods by CPU: {r.podsByCPU} · pods by memory: {r.podsByMem} · max pods (effective): {r.effectiveMaxPods} ({s.maxPodsNode} − {s.dsCount} DS) · result: {r.podsPerNode}/node
             </span>
           </div>
         ) : (
