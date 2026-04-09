@@ -13,8 +13,8 @@ function initPools() {
 }
 
 const CP_DEFAULTS = {
-  replicas: 3, vcpu: 4, ramGiB: 16,
-  etcdDiskGiB: 200, etcdSeparate: true,
+  replicas: 3, vcpu: 8, ramGiB: 16,
+  etcdDiskGiB: 100, etcdSeparate: true,
   rootDiskGiB: 100,
 };
 

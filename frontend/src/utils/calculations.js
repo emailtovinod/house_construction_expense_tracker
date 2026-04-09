@@ -156,7 +156,7 @@ export function poolDefaults(poolId) {
     kubeResMemMiB: calcKubeReservedMemMiB(32),
     kubeResEphGiB: 1,
     sysResCPUm: 500, sysResMemMiB: 512, sysResEphGiB: 1,
-    evictMemMiB: 500, evictDiskPct: 10,
+    evictMemMiB: 100, evictDiskPct: 10,
     dsCount: 5, dsAvgCPUm: 100, dsAvgMemMiB: 150,
     azCount: 3, failTolPct: 33, surgePct: 25,
     minNodes: 0, maxNodes: 20,
@@ -252,10 +252,11 @@ export function calculate(s) {
 }
 
 export function cpSuggested(workerNodes) {
-  if (workerNodes < 5)   return { replicas: 1, vcpu: 2,  ramGiB: 8,  etcdDiskGiB: 50  };
-  if (workerNodes < 100) return { replicas: 3, vcpu: 2,  ramGiB: 8,  etcdDiskGiB: 100 };
-  if (workerNodes < 500) return { replicas: 3, vcpu: 4,  ramGiB: 16, etcdDiskGiB: 200 };
-  return                        { replicas: 5, vcpu: 8,  ramGiB: 32, etcdDiskGiB: 500 };
+  if (workerNodes <= 5)   return { replicas: 1, vcpu: 2,  ramGiB: 4,   etcdDiskGiB: 20  };
+  if (workerNodes <= 20)  return { replicas: 3, vcpu: 4,  ramGiB: 8,   etcdDiskGiB: 40  };
+  if (workerNodes <= 100) return { replicas: 3, vcpu: 8,  ramGiB: 16,  etcdDiskGiB: 100 };
+  if (workerNodes <= 250) return { replicas: 3, vcpu: 16, ramGiB: 32,  etcdDiskGiB: 200 };
+  return                         { replicas: 5, vcpu: 32, ramGiB: 64,  etcdDiskGiB: 300 };
 }
 
 export function aggregateCluster(pools, poolResults, cp) {

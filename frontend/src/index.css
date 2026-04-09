@@ -591,6 +591,7 @@ html, body, #root { height: 100%; font-family: var(--font-sans); background: var
 .cp-guidance-table { background: #EBF4FF; border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 14px; }
 .cp-guidance-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #185FA5; margin-bottom: 8px; }
 .cp-guidance-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.cp-guidance-grid-5 { grid-template-columns: repeat(5, 1fr); }
 .cp-guidance-cell { background: #fff; border-radius: 4px; padding: 6px 8px; border: 1px solid #B5D4F4; }
 .cp-guidance-range { font-size: 10px; font-weight: 600; color: #185FA5; }
 .cp-guidance-spec { font-size: 10px; color: var(--c-muted); margin-top: 2px; }

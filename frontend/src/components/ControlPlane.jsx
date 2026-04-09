@@ -3,21 +3,22 @@ import { Field, ToggleField, SectionCard } from './Field';
 const REPLICA_GUIDANCE = {
   1: 'Development / Test only. No etcd HA — single point of failure. Not for production.',
   3: 'Production standard. Tolerates 1 control plane failure. etcd quorum: 2 of 3 must survive.',
-  5: 'Large clusters (500+ workers). Tolerates 2 control plane failures. etcd quorum: 3 of 5.',
+  5: 'Large clusters (250+ workers). Tolerates 2 control plane failures. etcd quorum: 3 of 5.',
 };
 
 const SIZE_GUIDANCE = [
-  { range: '< 5 workers',   vcpu: 2, ram: 8,  etcd: 50  },
-  { range: '< 100 workers', vcpu: 2, ram: 8,  etcd: 100 },
-  { range: '< 500 workers', vcpu: 4, ram: 16, etcd: 200 },
-  { range: '500+ workers',  vcpu: 8, ram: 32, etcd: 500 },
+  { range: '1–5 workers',     vcpu: 2,  ram: 4,  etcd: '20 SSD'  },
+  { range: '6–20 workers',    vcpu: 4,  ram: 8,  etcd: '40 SSD'  },
+  { range: '21–100 workers',  vcpu: 8,  ram: 16, etcd: '100 SSD' },
+  { range: '101–250 workers', vcpu: 16, ram: 32, etcd: '200 SSD' },
+  { range: '250–500 workers', vcpu: 32, ram: 64, etcd: '300 NVMe' },
 ];
 
 export default function ControlPlane({ cp, setCpField, setCpNum, open, onToggle, workerNodes, suggested }) {
   const totalVCPU   = cp.replicas * cp.vcpu;
   const totalMemGiB = cp.replicas * cp.ramGiB;
   const totalDiskGiB = cp.replicas * cp.etcdDiskGiB;
-  const suggestsDiff = suggested.replicas !== cp.replicas || suggested.vcpu !== cp.vcpu || suggested.ramGiB !== cp.ramGiB;
+  const suggestsDiff = suggested.replicas !== cp.replicas || suggested.vcpu !== cp.vcpu || suggested.ramGiB !== cp.ramGiB || suggested.etcdDiskGiB !== cp.etcdDiskGiB;
 
   return (
     <SectionCard
@@ -30,12 +31,12 @@ export default function ControlPlane({ cp, setCpField, setCpNum, open, onToggle,
     >
       {/* Sizing guidance table */}
       <div className="cp-guidance-table">
-        <div className="cp-guidance-title">Industry sizing reference (etcd + API server combined)</div>
-        <div className="cp-guidance-grid">
+        <div className="cp-guidance-title">Control plane sizing guide</div>
+        <div className="cp-guidance-grid cp-guidance-grid-5">
           {SIZE_GUIDANCE.map(g => (
             <div key={g.range} className="cp-guidance-cell">
               <div className="cp-guidance-range">{g.range}</div>
-              <div className="cp-guidance-spec">{g.vcpu} vCPU · {g.ram} GiB · {g.etcd} GiB etcd</div>
+              <div className="cp-guidance-spec">{g.vcpu} vCPU · {g.ram} GB · {g.etcd} etcd</div>
             </div>
           ))}
         </div>
