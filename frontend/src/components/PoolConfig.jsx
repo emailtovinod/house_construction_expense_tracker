@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { VM_PROFILES, POOL_META, NODE_TYPE_PROFILES, generateRecommendations } from "../utils/calculations";
-import { Field, ToggleField, SubSection, SectionCard } from './Field';
+import { VM_PROFILES, POOL_META, NODE_TYPE_PROFILES, generateRecommendations, normalizeCPUToMillicores } from "../utils/calculations";
+import { Field, CpuField, ToggleField, SubSection, SectionCard } from './Field';
 
 
 export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, onNodeType, onReset, onCalculate, setKubeEdited, onAddProfile, onRemoveProfile, onUpdateProfile, onResetProfile }) {
@@ -101,7 +101,14 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
             </div>
             <div className="field-grid-3" style={{ marginTop: 10 }}>
               <Field label="Total pods" desc="Total pods to schedule across all nodes in this pool for this profile." value={profile.totalPods} onChange={v => onUpdateProfile(idx, 'totalPods', v)} unit="pods" />
-              <Field label="CPU request / pod" desc="Millicores per pod. The Kubernetes scheduler uses this to determine which node can accept the pod." value={profile.podCPUm} onChange={v => onUpdateProfile(idx, 'podCPUm', v)} unit="m" />
+              <CpuField
+                label="CPU request / pod"
+                desc="CPU request per pod. Enter in millicores (e.g. 250m) or absolute cores (e.g. 0.25). The Kubernetes scheduler uses this to determine which node can accept the pod."
+                value={profile.podCPUm}
+                onChange={v => onUpdateProfile(idx, 'podCPUm', v)}
+                cpuUnit={profile.cpuUnit || 'm'}
+                onUnitChange={u => onUpdateProfile(idx, 'cpuUnit', u)}
+              />
               <Field label="Memory request / pod" desc="MiB of memory per pod. Memory is non-compressible — pods are OOM-killed when usage exceeds the limit." value={profile.podMemReq} onChange={v => onUpdateProfile(idx, 'podMemReq', v)} unit="MiB" />
             </div>
             <div className="field-grid-2" style={{ marginTop: 10 }}>

@@ -1,10 +1,24 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useCalculator } from './hooks/useCalculator';
 import PoolTabs from './components/PoolTabs';
 import PoolConfig from './components/PoolConfig';
 import ControlPlane from './components/ControlPlane';
 import SummaryPanel from './components/SummaryPanel';
 import './index.css';
+
+function Toast({ message, type, onClose }) {
+  useEffect(() => {
+    const t = setTimeout(onClose, 4000);
+    return () => clearTimeout(t);
+  }, [onClose]);
+  return (
+    <div className={`toast toast-${type}`} role="alert">
+      <span className="toast-icon">{type === 'success' ? '\u2713' : '\u2717'}</span>
+      <span className="toast-msg">{message}</span>
+      <button className="toast-close" onClick={onClose}>\u00d7</button>
+    </div>
+  );
+}
 
 export default function App() {
   const {
@@ -20,6 +34,7 @@ export default function App() {
 
   const [cpOpen, setCpOpen] = useState(true);
   const [pdfLoading, setPdfLoading] = useState(false);
+  const [toast, setToast] = useState(null);
 
   const handleDownloadPDF = async () => {
     setPdfLoading(true);
@@ -38,20 +53,30 @@ export default function App() {
       a.download = `k8s-sizing-${clusterMeta.clusterName}-${new Date().toISOString().slice(0,10)}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
+      setToast({ message: 'PDF report downloaded successfully', type: 'success' });
     } catch (e) {
-      alert('PDF generation failed: ' + e.message);
+      setToast({ message: 'PDF generation failed: ' + e.message, type: 'error' });
     } finally {
       setPdfLoading(false);
     }
   };
 
+  const calculatedPoolCount = Object.keys(poolResults).length;
+  const enabledPoolCount = Object.values(pools).filter(p => p.enabled).length;
+
   return (
     <div className="app">
 
+      {/* ── Toast Notifications ── */}
+      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+
+      {/* ── Skip to main content (accessibility) ── */}
+      <a href="#main-content" className="skip-link">Skip to main content</a>
+
       {/* ── Header ── */}
-      <header className="app-header">
+      <header className="app-header" role="banner">
         <div className="header-brand">
-          <div className="header-logo">
+          <div className="header-logo" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
               <rect x="1" y="1" width="8" height="8" rx="2" fill="#1D9E75"/>
               <rect x="11" y="1" width="8" height="8" rx="2" fill="#5DCAA5"/>
@@ -60,47 +85,58 @@ export default function App() {
             </svg>
           </div>
           <div>
-            <div className="header-title">Kubernetes Node Sizing Calculator</div>
-            <div className="header-sub">Phase 2 · vSphere / VCF · 6 Node Pools · Control Plane</div>
+            <h1 className="header-title">Kubernetes Capacity Planner</h1>
+            <div className="header-sub">Enterprise Edition · vSphere / VCF · Multi-Pool Architecture</div>
           </div>
         </div>
 
         <div className="header-meta">
           <div className="meta-field">
-            <label>Cluster name</label>
-            <input value={clusterMeta.clusterName}
+            <label htmlFor="cluster-name">Cluster name</label>
+            <input id="cluster-name" value={clusterMeta.clusterName}
               onChange={e => setClusterMeta(p => ({ ...p, clusterName: e.target.value }))}
-              className="meta-input" />
+              className="meta-input" aria-label="Cluster name" />
           </div>
           <div className="meta-field">
-            <label>Environment</label>
-            <select value={clusterMeta.environment}
+            <label htmlFor="environment">Environment</label>
+            <select id="environment" value={clusterMeta.environment}
               onChange={e => setClusterMeta(p => ({ ...p, environment: e.target.value }))}
-              className="meta-select">
+              className="meta-select" aria-label="Environment">
               {['Production','Staging','Development','DR'].map(e => <option key={e}>{e}</option>)}
             </select>
           </div>
           <div className="meta-field">
-            <label>Architect</label>
-            <input value={clusterMeta.architect} placeholder="Your name"
+            <label htmlFor="architect">Architect</label>
+            <input id="architect" value={clusterMeta.architect} placeholder="Your name"
               onChange={e => setClusterMeta(p => ({ ...p, architect: e.target.value }))}
-              className="meta-input" />
+              className="meta-input" aria-label="Architect name" />
           </div>
 
           {/* Cluster-wide quick stats in header */}
-          <div className="header-stats">
+          <div className="header-stats" role="status" aria-label="Cluster summary statistics">
             <div className="hstat"><span className="hstat-val">{clusterAgg.grandTotalNodes}</span><span className="hstat-lbl">nodes</span></div>
             <div className="hstat"><span className="hstat-val">{clusterAgg.grandTotalVCPU}</span><span className="hstat-lbl">vCPU</span></div>
             <div className="hstat"><span className="hstat-val">{clusterAgg.grandTotalMemGiB}</span><span className="hstat-lbl">GiB RAM</span></div>
             <div className="hstat"><span className="hstat-val">{clusterAgg.totalPods}</span><span className="hstat-lbl">pods</span></div>
           </div>
 
-          <button className="reset-btn" onClick={resetAll} title="Reset all pools to defaults">↺ Reset all</button>
+          <button className="reset-btn" onClick={resetAll} title="Reset all pools to defaults" aria-label="Reset all pools to defaults">↺ Reset all</button>
         </div>
       </header>
 
+      {/* ── Progress Indicator ── */}
+      <div className="progress-bar-wrap" role="progressbar"
+           aria-valuenow={calculatedPoolCount} aria-valuemin={0} aria-valuemax={enabledPoolCount}
+           aria-label={`${calculatedPoolCount} of ${enabledPoolCount} pools calculated`}>
+        <div className="progress-bar-track">
+          <div className="progress-bar-fill"
+               style={{ width: enabledPoolCount > 0 ? `${(calculatedPoolCount / enabledPoolCount) * 100}%` : '0%' }} />
+        </div>
+        <span className="progress-bar-label">{calculatedPoolCount} of {enabledPoolCount} pools calculated</span>
+      </div>
+
       {/* ── Main Layout ── */}
-      <div className="main-layout">
+      <main className="main-layout" id="main-content" role="main">
 
         {/* Left: Pool Tabs + Active Pool Config + Control Plane */}
         <div className="input-col">
@@ -157,7 +193,21 @@ export default function App() {
           loading={pdfLoading}
         />
 
-      </div>
+      </main>
+
+      {/* ── Footer ── */}
+      <footer className="app-footer" role="contentinfo">
+        <div className="footer-content">
+          <div className="footer-left">
+            <span className="footer-brand">Kubernetes Capacity Planner</span>
+            <span className="footer-sep">·</span>
+            <span className="footer-version">Enterprise Edition v2.0</span>
+          </div>
+          <div className="footer-right">
+            <span className="footer-note">Designed for large-scale enterprise Kubernetes deployments on VMware vSphere / VCF</span>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
