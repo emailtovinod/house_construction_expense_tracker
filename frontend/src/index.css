@@ -86,6 +86,7 @@
 [data-theme="dark"] .rec-i { background: #172A42; border-color: #5B9FE5; color: #A0C8F0; }
 [data-theme="dark"] .binding-chip.cpu { background: #3D1C1C; color: #EF6B6B; }
 [data-theme="dark"] .binding-chip.mem { background: #2A2548; color: #9B93F0; }
+[data-theme="dark"] .binding-chip.maxpods { background: #3D2E10; color: #E5A73B; }
 [data-theme="dark"] .pool-suggestion-match { background: #0F3D2E; border-color: #2CC295; color: #7AE8CE; }
 [data-theme="dark"] .pool-suggestion-mismatch { background: #3D2E10; border-color: #E5A73B; color: #F0D080; }
 [data-theme="dark"] .agg-cell { background: #151E2D; }
@@ -492,6 +493,7 @@ html, body, #root { height: 100%; font-family: var(--font-sans); background: var
 .binding-chip { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 12px; }
 .binding-chip.cpu { background: #FCEBEB; color: #A32D2D; }
 .binding-chip.mem { background: #EEEDFE; color: #534AB7; }
+.binding-chip.maxpods { background: #FFF8E1; color: #854F0B; }
 .binding-detail { font-size: 11px; color: var(--c-hint); font-family: var(--font-mono); }
 
 /* ── Pod Profile Cards ─────────────────────────────────────────────────────── */

@@ -219,7 +219,10 @@ export function calculate(s) {
   const allocMemMiB     = totalNodeMemMiB - s.kubeResMemMiB - s.sysResMemMiB - s.evictMemMiB - dsTotalMemMiB;
   const podsByCPU       = weightedAvgCPUm   > 0 ? Math.floor(allocCPUm   / weightedAvgCPUm)   : s.maxPodsNode;
   const podsByMem       = weightedAvgMemReq > 0 ? Math.floor(allocMemMiB / weightedAvgMemReq) : s.maxPodsNode;
-  const podsPerNode     = Math.max(1, Math.min(podsByCPU, podsByMem, s.maxPodsNode));
+  // kubelet --max-pods counts ALL pods including DaemonSets;
+  // subtract dsCount to get effective slots available for workload pods
+  const effectiveMaxPods = Math.max(1, s.maxPodsNode - s.dsCount);
+  const podsPerNode     = Math.max(1, Math.min(podsByCPU, podsByMem, effectiveMaxPods));
   const baseNodes       = totalPods > 0 ? Math.ceil(totalPods / podsPerNode) : 0;
   const az              = Math.max(1, s.azCount);
   const haNodes         = baseNodes * (1 + s.failTolPct / 100) * (1 + s.surgePct / 100);
@@ -236,10 +239,15 @@ export function calculate(s) {
       }, 'Guaranteed')
     : 'BestEffort';
 
+  // Determine which constraint limits pod density
+  const bindingConstraint =
+    podsPerNode === effectiveMaxPods ? 'MaxPods' :
+    podsByCPU <= podsByMem ? 'CPU' : 'Memory';
+
   return {
     totalNodeCPUm, totalNodeMemMiB, dsTotalCPUm, dsTotalMemMiB,
-    allocCPUm, allocMemMiB, podsByCPU, podsByMem, podsPerNode,
-    bindingConstraint: podsByCPU <= podsByMem ? 'CPU' : 'Memory',
+    allocCPUm, allocMemMiB, podsByCPU, podsByMem, effectiveMaxPods, podsPerNode,
+    bindingConstraint,
     baseNodes, finalNodes, totalPods,
     totalClusterVCPU:   finalNodes * s.nodeVCPU,
     totalClusterMemGiB: finalNodes * s.nodeRamGiB,
