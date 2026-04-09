@@ -1,5 +1,14 @@
 import { POOL_ORDER, POOL_META } from '../utils/calculations';
 
+const POOL_ICONS = {
+  system: '\u2699',          // gear
+  general: '\u25A0',         // filled square
+  cpuIntensive: '\u26A1',    // lightning
+  memoryIntensive: '\u2B22', // hexagon
+  ioIntensive: '\u26C1',     // disk
+  batch: '\u23F1',           // timer
+};
+
 export default function PoolTabs({ pools, activePool, onSelect, onToggle, poolResults }) {
   const activeMeta = POOL_META[activePool];
 
@@ -9,52 +18,72 @@ export default function PoolTabs({ pools, activePool, onSelect, onToggle, poolRe
         <div className="pool-tabs-label">Node Pools</div>
         <div className="pool-tabs-ratio-legend">
           <span className="ratio-legend-title">Classification:</span>
-          <span className="ratio-legend-item" style={{ color: '#A32D2D' }}>Mem:CPU ≤2 → CPU</span>
-          <span className="ratio-legend-sep">|</span>
-          <span className="ratio-legend-item" style={{ color: '#0F6E56' }}>2–6 → General</span>
-          <span className="ratio-legend-sep">|</span>
-          <span className="ratio-legend-item" style={{ color: '#534AB7' }}>≥8 → Memory</span>
+          <span className="ratio-legend-chip ratio-chip-cpu">Mem:CPU \u22642 \u2192 CPU</span>
+          <span className="ratio-legend-chip ratio-chip-general">2\u20136 \u2192 General</span>
+          <span className="ratio-legend-chip ratio-chip-memory">\u22658 \u2192 Memory</span>
         </div>
       </div>
-      <div className="pool-tabs">
+
+      <div className="pool-tabs" role="tablist" aria-label="Node pool selection">
         {POOL_ORDER.map(id => {
           const meta     = POOL_META[id];
           const active   = activePool === id;
           const enabled  = pools[id].enabled;
           const r        = poolResults[id];
           const hasWarn  = r && (r.isOverReserved || r.isLowDensity);
-          return (
-            <div key={id} className={`pool-tab${active ? ' active' : ''}${!enabled ? ' disabled' : ''}`}
-              style={{ '--tab-color': meta.color, '--tab-bg': meta.bg }}>
+          const hasCalc  = !!r;
 
-              {/* Enable/disable toggle dot */}
+          return (
+            <div key={id}
+              className={`pool-tab${active ? ' active' : ''}${!enabled ? ' disabled' : ''}${hasCalc ? ' calculated' : ''}`}
+              style={{ '--tab-color': meta.color, '--tab-bg': meta.bg, '--tab-color-20': meta.color + '20' }}>
+
+              {/* Enable/disable toggle */}
               <button
-                className="pool-tab-dot"
+                className="pool-tab-toggle"
                 title={enabled ? `Disable ${meta.label}` : `Enable ${meta.label}`}
                 onClick={e => { e.stopPropagation(); onToggle(id); }}
-                style={{ background: enabled ? meta.color : '#d1d5db' }}
                 aria-label={enabled ? `Disable ${meta.label}` : `Enable ${meta.label}`}
-              />
-
-              {/* Tab click area */}
-              <button className="pool-tab-btn" onClick={() => onSelect(id)}
-                aria-selected={active} role="tab">
-                <span className="pool-tab-short">{meta.short}</span>
-                <span className="pool-tab-label">{meta.label}</span>
-                {enabled && (
-                  <div className="pool-tab-stats">
-                    <span className="pool-stat">{r ? r.finalNodes : '—'}<span className="pool-stat-unit">n</span></span>
-                    <span className="pool-stat-sep">·</span>
-                    <span className="pool-stat">{pools[id].totalPods}<span className="pool-stat-unit">p</span></span>
-                  </div>
-                )}
-                {!enabled && <span className="pool-tab-off">off</span>}
-                {enabled && hasWarn && <span className="pool-tab-warn">!</span>}
+              >
+                <span className="pool-tab-toggle-track" style={enabled ? { background: meta.color } : {}}>
+                  <span className="pool-tab-toggle-thumb" />
+                </span>
               </button>
 
-              {/* Scale type badge */}
+              {/* Main tab button */}
+              <button className="pool-tab-btn" onClick={() => onSelect(id)}
+                aria-selected={active} role="tab" tabIndex={active ? 0 : -1}>
+                <div className="pool-tab-icon" style={enabled ? { color: meta.color } : {}}>
+                  {POOL_ICONS[id]}
+                </div>
+                <div className="pool-tab-text">
+                  <span className="pool-tab-name">{meta.short}</span>
+                  <span className="pool-tab-fullname">{meta.label}</span>
+                </div>
+                {enabled && (
+                  <div className="pool-tab-metrics">
+                    <span className="pool-tab-metric">
+                      <span className="pool-tab-metric-val">{hasCalc ? r.finalNodes : '\u2014'}</span>
+                      <span className="pool-tab-metric-lbl">nodes</span>
+                    </span>
+                    <span className="pool-tab-metric-divider" />
+                    <span className="pool-tab-metric">
+                      <span className="pool-tab-metric-val">{hasCalc ? r.podsPerNode : '\u2014'}</span>
+                      <span className="pool-tab-metric-lbl">pods/n</span>
+                    </span>
+                  </div>
+                )}
+                {!enabled && <span className="pool-tab-disabled-badge">Disabled</span>}
+              </button>
+
+              {/* Warning indicator */}
+              {enabled && hasWarn && (
+                <span className="pool-tab-warn-badge" title="Configuration warning">!</span>
+              )}
+
+              {/* Scale badge on active */}
               {enabled && active && (
-                <span className="pool-scale-badge" style={{ color: meta.color, background: meta.bg }}>
+                <span className="pool-tab-scale" style={{ color: meta.color, borderColor: meta.color + '60' }}>
                   {meta.scaleType}
                 </span>
               )}
@@ -66,8 +95,11 @@ export default function PoolTabs({ pools, activePool, onSelect, onToggle, poolRe
       {/* Active pool description panel */}
       <div className="pool-desc-panel" style={{ borderTopColor: activeMeta.color }}>
         <div className="pool-desc-row">
-          <div className="pool-desc-dot" style={{ background: activeMeta.color }} />
+          <div className="pool-desc-icon" style={{ background: activeMeta.bg, color: activeMeta.color }}>
+            {POOL_ICONS[activePool]}
+          </div>
           <div className="pool-desc-content">
+            <div className="pool-desc-name" style={{ color: activeMeta.color }}>{activeMeta.label}</div>
             <div className="pool-desc-text">{activeMeta.desc}</div>
             <div className="pool-desc-tags">
               <span className="pool-desc-tag" style={{ color: activeMeta.color, borderColor: activeMeta.color + '50', background: activeMeta.bg }}>

@@ -35,6 +35,19 @@ export default function App() {
   const [cpOpen, setCpOpen] = useState(true);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [toast, setToast] = useState(null);
+  const [darkMode, setDarkMode] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('k8s-planner-theme');
+      if (saved) return saved === 'dark';
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
+    localStorage.setItem('k8s-planner-theme', darkMode ? 'dark' : 'light');
+  }, [darkMode]);
 
   const handleDownloadPDF = async () => {
     setPdfLoading(true);
@@ -120,6 +133,12 @@ export default function App() {
             <div className="hstat"><span className="hstat-val">{clusterAgg.totalPods}</span><span className="hstat-lbl">pods</span></div>
           </div>
 
+          <button className="theme-toggle-btn" onClick={() => setDarkMode(d => !d)}
+            title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}>
+            {darkMode ? '\u2600' : '\u263E'}
+            <span className="theme-toggle-label">{darkMode ? 'Light' : 'Dark'}</span>
+          </button>
           <button className="reset-btn" onClick={resetAll} title="Reset all pools to defaults" aria-label="Reset all pools to defaults">↺ Reset all</button>
         </div>
       </header>
