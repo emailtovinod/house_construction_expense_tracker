@@ -78,7 +78,7 @@ function kpiBox(doc, x, y, w, h, label, value, unit, accent) {
 function addPageFooter(doc, pageNum, total, clusterName, env) {
   doc.rect(0, pageH - 22, pageW, 22).fill(C.teal);
   doc.font('Helvetica').fontSize(7).fillColor(C.white)
-     .text(`Kubernetes Node Sizing Report  ·  ${clusterName}  ·  ${env}  ·  vSphere / VCF`, margin, pageH - 15);
+     .text(`Kubernetes Capacity Planning Report  ·  ${clusterName}  ·  ${env}  ·  Enterprise Edition`, margin, pageH - 15);
   doc.text(`Page ${pageNum} of ${total}`, margin, pageH - 15, { align: 'right', width: contentW });
 }
 
@@ -98,8 +98,8 @@ async function generateSizingReport({ state, results }) {
   // ── PAGE 1: Title + Grand Summary ────────────────────────────────────────
   doc.rect(0, 0, pageW, 110).fill(C.teal);
   doc.rect(0, 110, pageW, 4).fill(C.tealLt);
-  doc.font('Helvetica-Bold').fontSize(22).fillColor(C.white).text('Kubernetes Node Sizing Report', margin, 28);
-  doc.font('Helvetica').fontSize(11).fillColor('rgba(255,255,255,0.80)').text('vSphere / VCF Private Cloud  ·  6 Node Pools  ·  Phase 2', margin, 56);
+  doc.font('Helvetica-Bold').fontSize(22).fillColor(C.white).text('Kubernetes Capacity Planning Report', margin, 28);
+  doc.font('Helvetica').fontSize(11).fillColor('rgba(255,255,255,0.80)').text('Enterprise Edition  ·  vSphere / VCF Private Cloud  ·  Multi-Pool Architecture', margin, 56);
   doc.font('Helvetica').fontSize(9).fillColor('rgba(255,255,255,0.65)').text(`Generated: ${dateStr}`, margin, 76);
 
   let y = 128;
@@ -193,14 +193,18 @@ async function generateSizingReport({ state, results }) {
     if (profiles.length > 0) {
       doc.font('Helvetica-Bold').fontSize(7.5).fillColor(C.muted).text('POD PROFILES', margin + 4, y + 2);
       y += 14;
-      const profCols = [{ w: 100 }, { w: 45 }, { w: 45 }, { w: 55 }, { w: 55 }, { w: 55 }, { w: 60 }];
+      const profCols = [{ w: 95 }, { w: 40 }, { w: 50 }, { w: 35 }, { w: 50 }, { w: 50 }, { w: 50 }, { w: 45 }];
       const profRows = [
-        ['Profile name', 'Total pods', 'CPU req (m)', 'Mem req (MiB)', 'Mem lim (MiB)', 'Eph (GiB)', 'QoS class'],
+        ['Profile name', 'Total pods', 'CPU req', 'Unit', 'Mem req (MiB)', 'Mem lim (MiB)', 'Eph (GiB)', 'QoS class'],
         ...profiles.map(pr => {
-          const qos = !pr.podCPUm && !pr.podMemReq ? 'BestEffort'
-            : pr.podCPUm > 0 && pr.podMemReq > 0 && pr.podMemReq === pr.podMemLim ? 'Guaranteed'
+          const cpuUnit = pr.cpuUnit || 'm';
+          const cpuVal = parseFloat(pr.podCPUm) || 0;
+          const cpuMillicores = cpuUnit === 'cores' ? cpuVal * 1000 : cpuVal;
+          const qos = !cpuMillicores && !pr.podMemReq ? 'BestEffort'
+            : cpuMillicores > 0 && pr.podMemReq > 0 && pr.podMemReq === pr.podMemLim ? 'Guaranteed'
             : 'Burstable';
-          return [pr.name || '—', t(pr.totalPods), t(pr.podCPUm), t(pr.podMemReq), t(pr.podMemLim), t(pr.podEphGiB), qos];
+          const cpuDisplay = cpuUnit === 'cores' ? `${t(pr.podCPUm)} (${cpuMillicores}m)` : `${t(pr.podCPUm)}m`;
+          return [pr.name || '—', t(pr.totalPods), cpuDisplay, cpuUnit, t(pr.podMemReq), t(pr.podMemLim), t(pr.podEphGiB), qos];
         }),
       ];
       y = table(doc, { x: margin, y, cols: profCols, headerBg: pm.color, rows: profRows });

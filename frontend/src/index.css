@@ -600,3 +600,233 @@ html, body, #root { height: 100%; font-family: var(--font-sans); background: var
 
 /* ── Field grid 1-col ─────────────────────────────────────────────────────── */
 .field-grid-1 { display: grid; grid-template-columns: 1fr; gap: 12px; }
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   GLOBAL STANDARDS UX ENHANCEMENTS
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+/* ── Skip link (accessibility) ────────────────────────────────────────────── */
+.skip-link {
+  position: absolute; top: -100px; left: 16px; z-index: 9999;
+  padding: 8px 16px; background: var(--c-teal); color: #fff;
+  border-radius: var(--radius-sm); font-size: 13px; font-weight: 600;
+  text-decoration: none; transition: top 0.2s;
+}
+.skip-link:focus { top: 8px; }
+
+/* ── Enhanced header ──────────────────────────────────────────────────────── */
+.header-title {
+  font-size: 17px; font-weight: 700; color: var(--c-text);
+  letter-spacing: -0.01em; line-height: 1.2;
+  margin: 0;
+}
+
+/* ── Progress indicator ───────────────────────────────────────────────────── */
+.progress-bar-wrap {
+  display: flex; align-items: center; gap: 12px;
+  padding: 6px 24px;
+  background: var(--c-surface);
+  border-bottom: 1px solid var(--c-border);
+}
+.progress-bar-track {
+  flex: 1; height: 4px; background: var(--c-bg);
+  border-radius: 2px; overflow: hidden; max-width: 300px;
+}
+.progress-bar-fill {
+  height: 100%; background: linear-gradient(90deg, var(--c-teal), var(--c-teal-lt));
+  border-radius: 2px; transition: width 0.5s ease;
+}
+.progress-bar-label {
+  font-size: 11px; font-weight: 500; color: var(--c-muted);
+  white-space: nowrap;
+}
+
+/* ── Toast notifications ──────────────────────────────────────────────────── */
+.toast {
+  position: fixed; top: 20px; right: 20px; z-index: 9999;
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 18px; border-radius: var(--radius-md);
+  font-size: 13px; font-weight: 500;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.15);
+  animation: toast-in 0.3s ease-out;
+  max-width: 420px;
+}
+.toast-success { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+.toast-error   { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+.toast-icon { font-size: 16px; flex-shrink: 0; }
+.toast-msg  { flex: 1; line-height: 1.4; }
+.toast-close {
+  background: none; border: none; font-size: 18px; cursor: pointer;
+  color: inherit; opacity: 0.5; padding: 0 0 0 8px; line-height: 1;
+}
+.toast-close:hover { opacity: 1; }
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(40px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+/* ── Footer ───────────────────────────────────────────────────────────────── */
+.app-footer {
+  background: var(--c-surface);
+  border-top: 1px solid var(--c-border);
+  padding: 16px 24px;
+  margin-top: auto;
+}
+.footer-content {
+  max-width: 1400px; margin: 0 auto;
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 8px;
+}
+.footer-left { display: flex; align-items: center; gap: 6px; }
+.footer-brand { font-size: 12px; font-weight: 600; color: var(--c-teal); }
+.footer-sep { color: var(--c-hint); font-size: 11px; }
+.footer-version { font-size: 11px; color: var(--c-muted); }
+.footer-right { display: flex; align-items: center; gap: 8px; }
+.footer-note { font-size: 11px; color: var(--c-hint); }
+
+/* ── CPU unit toggle ──────────────────────────────────────────────────────── */
+.cpu-unit-toggle {
+  display: flex; border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm); overflow: hidden; flex-shrink: 0;
+}
+.cpu-unit-btn {
+  padding: 4px 10px; font-size: 11px; font-weight: 600;
+  border: none; cursor: pointer;
+  background: var(--c-bg); color: var(--c-muted);
+  transition: all 0.15s; line-height: 1.2;
+  font-family: var(--font-sans);
+}
+.cpu-unit-btn:first-child { border-right: 1px solid var(--c-border); }
+.cpu-unit-btn.active {
+  background: var(--c-teal-bg); color: var(--c-teal); font-weight: 700;
+}
+.cpu-unit-btn:hover:not(.active) { background: #eef0f3; }
+.field-conversion-hint {
+  font-size: 10px; color: var(--c-teal); margin-top: 2px;
+  font-family: var(--font-mono); font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+/* ── Enhanced focus styles (accessibility) ────────────────────────────────── */
+button:focus-visible {
+  outline: 2px solid var(--c-teal-lt);
+  outline-offset: 2px;
+}
+
+/* ── Enhanced section card transitions ────────────────────────────────────── */
+.section-card {
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.section-card:hover {
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+/* ── Enhanced pool tab transitions ────────────────────────────────────────── */
+.pool-tab {
+  transition: background 0.2s ease, transform 0.15s ease;
+}
+.pool-tab.active {
+  box-shadow: inset 0 -3px 0 var(--tab-color, var(--c-teal));
+}
+
+/* ── Enhanced calculate button ────────────────────────────────────────────── */
+.calculate-nodes-btn {
+  position: relative;
+  overflow: hidden;
+}
+.calculate-nodes-btn::after {
+  content: '';
+  position: absolute; top: 50%; left: 50%;
+  width: 0; height: 0;
+  background: rgba(255,255,255,0.15);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  transition: width 0.4s ease, height 0.4s ease;
+}
+.calculate-nodes-btn:active::after {
+  width: 300px; height: 300px;
+}
+
+/* ── Enhanced download button ─────────────────────────────────────────────── */
+.download-btn {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  position: relative;
+  overflow: hidden;
+}
+.download-btn::before {
+  content: '';
+  position: absolute; top: 0; left: -100%; width: 100%; height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+  transition: left 0.5s;
+}
+.download-btn:hover::before { left: 100%; }
+
+/* ── Enhanced pool info bar ───────────────────────────────────────────────── */
+.pool-info-bar {
+  transition: box-shadow 0.2s ease;
+}
+.pool-info-bar:hover {
+  box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+}
+
+/* ── Enhanced metric cards ────────────────────────────────────────────────── */
+.metric-card {
+  transition: background 0.2s ease;
+}
+.metric-card:hover {
+  background: var(--c-bg);
+}
+
+/* ── Responsive improvements ──────────────────────────────────────────────── */
+@media (max-width: 1200px) {
+  .main-layout {
+    grid-template-columns: 1fr;
+    max-width: 800px;
+  }
+  .summary-panel {
+    position: static;
+    max-height: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .app-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+  .header-meta {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .meta-input { width: 130px; }
+  .pool-tabs { grid-template-columns: repeat(3, 1fr); }
+  .field-grid-3 { grid-template-columns: 1fr 1fr; }
+  .main-layout { padding: 12px 16px; }
+  .progress-bar-wrap { padding: 6px 16px; }
+  .footer-content { flex-direction: column; align-items: flex-start; }
+  .cp-totals-grid { grid-template-columns: repeat(2, 1fr); }
+  .cp-guidance-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 480px) {
+  .field-grid-3 { grid-template-columns: 1fr; }
+  .field-grid-2 { grid-template-columns: 1fr; }
+  .pool-tabs { grid-template-columns: repeat(2, 1fr); }
+  .header-stats { flex-wrap: wrap; }
+}
+
+/* ── Smooth scrollbar for the whole page ──────────────────────────────────── */
+html { scroll-behavior: smooth; }
+
+/* ── Print styles ─────────────────────────────────────────────────────────── */
+@media print {
+  .app-header, .app-footer, .progress-bar-wrap,
+  .download-btn, .reset-btn, .reset-pool-btn,
+  .calculate-nodes-btn, .add-profile-btn,
+  .pool-tabs-wrap { display: none !important; }
+  .main-layout { display: block !important; }
+  .summary-panel { position: static !important; max-height: none !important; }
+  .section-card { break-inside: avoid; }
+}

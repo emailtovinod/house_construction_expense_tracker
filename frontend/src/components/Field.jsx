@@ -25,7 +25,7 @@ export function Tooltip({ text, children }) {
   );
 }
 
-export function Field({ label, desc, value, onChange, unit, type = 'number', min = 0, derived = false, wide = false }) {
+export function Field({ label, desc, value, onChange, unit, type = 'number', min = 0, step, derived = false, wide = false, placeholder }) {
   return (
     <div className={`field-wrap${wide ? ' wide' : ''}`}>
       <div className="field-label-row">
@@ -41,12 +41,63 @@ export function Field({ label, desc, value, onChange, unit, type = 'number', min
           type={type}
           value={value}
           min={min}
+          step={step}
           readOnly={derived}
           onChange={e => onChange && onChange(e.target.value)}
           className={`field-input${derived ? ' derived' : ''}`}
+          placeholder={placeholder}
         />
         {unit && <span className="field-unit">{unit}</span>}
       </div>
+    </div>
+  );
+}
+
+export function CpuField({ label, desc, value, onChange, cpuUnit, onUnitChange }) {
+  const millicores = cpuUnit === 'cores' ? ((parseFloat(value) || 0) * 1000) : (parseFloat(value) || 0);
+  const coresVal = cpuUnit === 'm' ? ((parseFloat(value) || 0) / 1000) : (parseFloat(value) || 0);
+  const conversionHint = value !== '' && !isNaN(parseFloat(value))
+    ? (cpuUnit === 'm'
+        ? `= ${coresVal % 1 === 0 ? coresVal.toFixed(0) : coresVal.toFixed(3)} cores`
+        : `= ${millicores % 1 === 0 ? millicores.toFixed(0) : millicores.toFixed(1)}m`)
+    : null;
+
+  return (
+    <div className="field-wrap">
+      <div className="field-label-row">
+        <span className="field-label">{label}</span>
+        {desc && (
+          <Tooltip text={desc}>
+            <span className="info-icon">?</span>
+          </Tooltip>
+        )}
+      </div>
+      <div className="field-input-row">
+        <input
+          type="number"
+          value={value}
+          min={0}
+          step={cpuUnit === 'cores' ? 0.1 : 1}
+          onChange={e => onChange && onChange(e.target.value)}
+          className="field-input"
+          placeholder={cpuUnit === 'cores' ? 'e.g. 0.5' : 'e.g. 250'}
+        />
+        <div className="cpu-unit-toggle">
+          <button
+            className={`cpu-unit-btn${cpuUnit === 'm' ? ' active' : ''}`}
+            onClick={() => onUnitChange('m')}
+            title="Millicores (e.g. 250m, 500m, 1000m)"
+          >m</button>
+          <button
+            className={`cpu-unit-btn${cpuUnit === 'cores' ? ' active' : ''}`}
+            onClick={() => onUnitChange('cores')}
+            title="CPU cores (e.g. 0.25, 0.5, 1, 2)"
+          >cores</button>
+        </div>
+      </div>
+      {conversionHint && (
+        <span className="field-conversion-hint">{conversionHint}</span>
+      )}
     </div>
   );
 }

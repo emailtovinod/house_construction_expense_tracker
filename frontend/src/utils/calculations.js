@@ -30,8 +30,21 @@ export function getQoS(podCPUm, podMemReq, podMemLim) {
   return 'Burstable';
 }
 
+/** Normalize a CPU value to millicores based on its unit */
+export function normalizeCPUToMillicores(value, unit) {
+  const v = parseFloat(value) || 0;
+  return unit === 'cores' ? v * 1000 : v;
+}
+
+/** Format a CPU value for display: show both representations */
+export function formatCPUDisplay(value, unit) {
+  const v = parseFloat(value) || 0;
+  if (unit === 'cores') return `${v} cores (${v * 1000}m)`;
+  return `${v}m (${(v / 1000).toFixed(3)} cores)`;
+}
+
 export function podProfileDefault(name = 'Profile 1') {
-  return { name, totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '' };
+  return { name, totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '' };
 }
 
 // Node type profiles — sets VM size defaults and describes intended workload class
@@ -96,7 +109,7 @@ export function poolDefaults(poolId) {
   };
   const overrides = {
     system: {
-      podProfiles: [{ name: 'System pods', totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '' }],
+      podProfiles: [{ name: 'System pods', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '' }],
       vmProfileIdx: 1, nodeVCPU: 4, nodeRamGiB: 16, rootDiskGiB: 100,
       kubeResCPUm: calcKubeReservedCPUm(4),
       kubeResMemMiB: calcKubeReservedMemMiB(16),
@@ -104,29 +117,29 @@ export function poolDefaults(poolId) {
       failTolPct: 0, surgePct: 0, minNodes: 3, maxNodes: 3,
     },
     general: {
-      podProfiles: [{ name: 'General workload', totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '' }],
+      podProfiles: [{ name: 'General workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '' }],
     },
     cpuIntensive: {
-      podProfiles: [{ name: 'CPU workload', totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '' }],
+      podProfiles: [{ name: 'CPU workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '' }],
       vmProfileIdx: 6, nodeVCPU: 32, nodeRamGiB: 64, rootDiskGiB: 200,
       kubeResCPUm: calcKubeReservedCPUm(32),
       kubeResMemMiB: calcKubeReservedMemMiB(64),
       sysResCPUm: 1000, maxPodsNode: 50, minNodes: 2, maxNodes: 15,
     },
     memoryIntensive: {
-      podProfiles: [{ name: 'Memory workload', totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '' }],
+      podProfiles: [{ name: 'Memory workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '' }],
       vmProfileIdx: 5, nodeVCPU: 16, nodeRamGiB: 128, rootDiskGiB: 200,
       kubeResCPUm: calcKubeReservedCPUm(16),
       kubeResMemMiB: calcKubeReservedMemMiB(128),
       maxPodsNode: 30, minNodes: 2, maxNodes: 10,
     },
     ioIntensive: {
-      podProfiles: [{ name: 'I/O workload', totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '' }],
+      podProfiles: [{ name: 'I/O workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '' }],
       vmProfileIdx: 2, nodeVCPU: 8, nodeRamGiB: 32, rootDiskGiB: 500,
       surgePct: 0, minNodes: 3, maxNodes: 9,
     },
     batch: {
-      podProfiles: [{ name: 'Batch jobs', totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '' }],
+      podProfiles: [{ name: 'Batch jobs', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '' }],
       failTolPct: 50, surgePct: 10, minNodes: 0, maxNodes: 30,
     },
   };
@@ -136,7 +149,10 @@ export function poolDefaults(poolId) {
 export function calculate(s) {
   const profiles = s.podProfiles || [];
   const totalPods     = profiles.reduce((sum, p) => sum + (parseFloat(p.totalPods)  || 0), 0);
-  const totalCPUReq   = profiles.reduce((sum, p) => sum + (parseFloat(p.totalPods)  || 0) * (parseFloat(p.podCPUm)   || 0), 0);
+  const totalCPUReq   = profiles.reduce((sum, p) => {
+    const cpuMillicores = normalizeCPUToMillicores(p.podCPUm, p.cpuUnit || 'm');
+    return sum + (parseFloat(p.totalPods) || 0) * cpuMillicores;
+  }, 0);
   const totalMemReq   = profiles.reduce((sum, p) => sum + (parseFloat(p.totalPods)  || 0) * (parseFloat(p.podMemReq)  || 0), 0);
   const weightedAvgCPUm   = totalPods > 0 ? totalCPUReq  / totalPods : 0;
   const weightedAvgMemReq = totalPods > 0 ? totalMemReq  / totalPods : 0;
@@ -160,7 +176,8 @@ export function calculate(s) {
   const qosRank = { BestEffort: 0, Burstable: 1, Guaranteed: 2 };
   const qos = profiles.length > 0
     ? profiles.reduce((worst, p) => {
-        const q = getQoS(parseFloat(p.podCPUm) || 0, parseFloat(p.podMemReq) || 0, parseFloat(p.podMemLim) || 0);
+        const cpuMillicores = normalizeCPUToMillicores(p.podCPUm, p.cpuUnit || 'm');
+        const q = getQoS(cpuMillicores, parseFloat(p.podMemReq) || 0, parseFloat(p.podMemLim) || 0);
         return qosRank[q] < qosRank[worst] ? q : worst;
       }, 'Guaranteed')
     : 'BestEffort';

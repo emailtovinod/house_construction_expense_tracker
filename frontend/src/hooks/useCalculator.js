@@ -123,8 +123,8 @@ export function useCalculator() {
   const updatePodProfile = useCallback((poolId, profileIndex, key, val) => {
     setPools(prev => {
       const profiles = [...(prev[poolId].podProfiles || [])];
-      if (key === 'name') {
-        profiles[profileIndex] = { ...profiles[profileIndex], name: val };
+      if (key === 'name' || key === 'cpuUnit') {
+        profiles[profileIndex] = { ...profiles[profileIndex], [key]: val };
       } else {
         // Allow empty string to persist so the field shows blank; only convert for calculations
         if (val !== '' && isNaN(parseFloat(val))) return prev;
@@ -140,7 +140,7 @@ export function useCalculator() {
       const profiles = [...(prev[poolId].podProfiles || [])];
       profiles[profileIndex] = {
         ...profiles[profileIndex],
-        totalPods: '', podCPUm: '', podMemReq: '', podMemLim: '', podEphGiB: '',
+        totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '',
       };
       return { ...prev, [poolId]: { ...prev[poolId], podProfiles: profiles } };
     });
