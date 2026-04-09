@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { VM_PROFILES, POOL_META, NODE_TYPE_PROFILES, generateRecommendations, normalizeCPUToMillicores } from "../utils/calculations";
+import { VM_PROFILES, POOL_META, NODE_TYPE_PROFILES, WORKLOAD_PRESETS, generateRecommendations, normalizeCPUToMillicores, classifyByMemCpuRatio } from "../utils/calculations";
 import { Field, CpuField, ToggleField, SubSection, SectionCard } from './Field';
 
 
-export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, onNodeType, onReset, onCalculate, setKubeEdited, onAddProfile, onRemoveProfile, onUpdateProfile, onResetProfile }) {
+export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, onNodeType, onReset, onCalculate, setKubeEdited, onAddProfile, onRemoveProfile, onUpdateProfile, onResetProfile, onApplyWorkloadPreset }) {
   const meta = POOL_META[poolId];
   const [open, setOpen] = useState({ pod: true, node: true, res: false, ha: false });
   const [formulaOpen, setFormulaOpen] = useState(false);
@@ -14,6 +14,14 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
   const hasResult = !!r;
   const totalPods = hasResult ? r.totalPods : profiles.reduce((sum, p) => sum + (parseFloat(p.totalPods) || 0), 0);
   const podSectionTag = `Pod-level · ${profiles.length} profile${profiles.length !== 1 ? 's' : ''} · ${totalPods} total pods`;
+
+  /** Compute pool recommendation for a profile based on mem:cpu ratio */
+  function getPoolSuggestion(profile) {
+    const cpuM = normalizeCPUToMillicores(profile.podCPUm, profile.cpuUnit || 'm');
+    const memMiB = parseFloat(profile.podMemReq) || 0;
+    if (!cpuM || !memMiB) return null;
+    return classifyByMemCpuRatio(memMiB, cpuM);
+  }
 
   return (
     <div className="pool-config">
@@ -74,49 +82,98 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
         accent={meta.color} open={open.pod} onToggle={() => tog('pod')}>
 
         {/* Pod profiles */}
-        {profiles.map((profile, idx) => (
-          <div key={idx} className="pod-profile-card">
-            <div className="pod-profile-header">
-              <div className="pod-profile-badge" style={{ background: meta.color + '20', color: meta.color }}>
-                Profile {idx + 1}
-              </div>
-              <input
-                className="pod-profile-name-input"
-                value={profile.name}
-                onChange={e => onUpdateProfile(idx, 'name', e.target.value)}
-                placeholder={`Profile ${idx + 1}`}
-              />
-              <button
-                className="pod-profile-reset-btn"
-                onClick={() => onResetProfile(idx)}
-                title="Reset this profile to empty values"
-              >↺</button>
-              {profiles.length > 1 && (
+        {profiles.map((profile, idx) => {
+          const suggestion = getPoolSuggestion(profile);
+          const isCorrectPool = !suggestion || suggestion.pool === poolId || poolId === 'system' || poolId === 'ioIntensive' || poolId === 'batch';
+
+          return (
+            <div key={idx} className="pod-profile-card">
+              <div className="pod-profile-header">
+                <div className="pod-profile-badge" style={{ background: meta.color + '20', color: meta.color }}>
+                  Profile {idx + 1}
+                </div>
+                <input
+                  className="pod-profile-name-input"
+                  value={profile.name}
+                  onChange={e => onUpdateProfile(idx, 'name', e.target.value)}
+                  placeholder={`Profile ${idx + 1}`}
+                />
                 <button
-                  className="pod-profile-remove-btn"
-                  onClick={() => onRemoveProfile(idx)}
-                  title="Remove this pod profile"
-                >✕</button>
+                  className="pod-profile-reset-btn"
+                  onClick={() => onResetProfile(idx)}
+                  title="Reset this profile to empty values"
+                >↺</button>
+                {profiles.length > 1 && (
+                  <button
+                    className="pod-profile-remove-btn"
+                    onClick={() => onRemoveProfile(idx)}
+                    title="Remove this pod profile"
+                  >✕</button>
+                )}
+              </div>
+
+              {/* Workload Type Preset dropdown */}
+              <div className="workload-preset-row">
+                <div className="field-label-row">
+                  <span className="field-label">Workload type</span>
+                  <span className="info-icon" title="Select a workload type to auto-fill CPU, memory, and storage values. You can still override individual values.">?</span>
+                </div>
+                <select
+                  value={profile.workloadPreset || 'custom'}
+                  onChange={e => {
+                    const preset = WORKLOAD_PRESETS.find(p => p.id === e.target.value);
+                    if (preset) onApplyWorkloadPreset(idx, preset);
+                  }}
+                  className="workload-preset-select"
+                  aria-label={`Workload type for profile ${idx + 1}`}
+                >
+                  {WORKLOAD_PRESETS.map(p => (
+                    <option key={p.id} value={p.id}>{p.label}{p.id !== 'custom' ? ` — ${p.desc}` : ''}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field-grid-3" style={{ marginTop: 10 }}>
+                <Field label="Total pods" desc="Total pods to schedule across all nodes in this pool for this profile." value={profile.totalPods} onChange={v => onUpdateProfile(idx, 'totalPods', v)} unit="pods" />
+                <CpuField
+                  label="CPU request / pod"
+                  desc="CPU request per pod. Enter in millicores (e.g. 250m) or absolute cores (e.g. 0.25). The Kubernetes scheduler uses this to determine which node can accept the pod."
+                  value={profile.podCPUm}
+                  onChange={v => onUpdateProfile(idx, 'podCPUm', v)}
+                  cpuUnit={profile.cpuUnit || 'm'}
+                  onUnitChange={u => onUpdateProfile(idx, 'cpuUnit', u)}
+                />
+                <Field label="Memory request / pod" desc="MiB of memory per pod. Memory is non-compressible — pods are OOM-killed when usage exceeds the limit. Memory limit is auto-set to match (Guaranteed QoS)." value={profile.podMemReq} onChange={v => {
+                  onUpdateProfile(idx, 'podMemReq', v);
+                  // Auto-set memory limit = memory request for Guaranteed QoS
+                  onUpdateProfile(idx, 'podMemLim', v);
+                }} unit="MiB" />
+              </div>
+              <div className="field-grid-2" style={{ marginTop: 10 }}>
+                <Field label="Memory limit / pod" desc="Hard memory ceiling. Defaults to match memory request (Guaranteed QoS). Increase for Burstable QoS. Equal to request = Guaranteed (evicted last)." value={profile.podMemLim} onChange={v => onUpdateProfile(idx, 'podMemLim', v)} unit="MiB" />
+                <Field label="Ephemeral storage / pod" desc="Log and emptyDir space per pod. Pods exceeding this are evicted immediately with no grace period." value={profile.podEphGiB} onChange={v => onUpdateProfile(idx, 'podEphGiB', v)} unit="GiB" />
+              </div>
+
+              {/* Pool recommendation based on Mem:CPU ratio */}
+              {suggestion && (
+                <div className={`pool-suggestion-banner ${isCorrectPool ? 'pool-suggestion-match' : 'pool-suggestion-mismatch'}`}>
+                  <span className="pool-suggestion-icon">{isCorrectPool ? '✓' : '→'}</span>
+                  <span className="pool-suggestion-text">
+                    Mem:CPU ratio = <strong>{suggestion.ratio}</strong>
+                    {isCorrectPool
+                      ? ` — matches ${POOL_META[poolId].label} classification`
+                      : ` — recommended pool: `}
+                  </span>
+                  {!isCorrectPool && (
+                    <span className="pool-suggestion-pool" style={{ color: POOL_META[suggestion.pool].color }}>
+                      {POOL_META[suggestion.pool].label}
+                    </span>
+                  )}
+                </div>
               )}
             </div>
-            <div className="field-grid-3" style={{ marginTop: 10 }}>
-              <Field label="Total pods" desc="Total pods to schedule across all nodes in this pool for this profile." value={profile.totalPods} onChange={v => onUpdateProfile(idx, 'totalPods', v)} unit="pods" />
-              <CpuField
-                label="CPU request / pod"
-                desc="CPU request per pod. Enter in millicores (e.g. 250m) or absolute cores (e.g. 0.25). The Kubernetes scheduler uses this to determine which node can accept the pod."
-                value={profile.podCPUm}
-                onChange={v => onUpdateProfile(idx, 'podCPUm', v)}
-                cpuUnit={profile.cpuUnit || 'm'}
-                onUnitChange={u => onUpdateProfile(idx, 'cpuUnit', u)}
-              />
-              <Field label="Memory request / pod" desc="MiB of memory per pod. Memory is non-compressible — pods are OOM-killed when usage exceeds the limit." value={profile.podMemReq} onChange={v => onUpdateProfile(idx, 'podMemReq', v)} unit="MiB" />
-            </div>
-            <div className="field-grid-2" style={{ marginTop: 10 }}>
-              <Field label="Memory limit / pod" desc="Hard memory ceiling. Equal to request = Guaranteed QoS (evicted last). Higher = Burstable. Unset = BestEffort (evicted first)." value={profile.podMemLim} onChange={v => onUpdateProfile(idx, 'podMemLim', v)} unit="MiB" />
-              <Field label="Ephemeral storage / pod" desc="Log and emptyDir space per pod. Pods exceeding this are evicted immediately with no grace period." value={profile.podEphGiB} onChange={v => onUpdateProfile(idx, 'podEphGiB', v)} unit="GiB" />
-            </div>
-          </div>
-        ))}
+          );
+        })}
 
         {/* Add Another Pod Profile button */}
         <button className="add-profile-btn" onClick={onAddProfile}>

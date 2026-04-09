@@ -3,6 +3,7 @@ import {
   calcKubeReservedMemMiB, calcKubeReservedCPUm,
   calculate, aggregateCluster, poolDefaults, cpSuggested,
   podProfileDefault, POOL_ORDER, VM_PROFILES, NODE_TYPE_PROFILES,
+  WORKLOAD_PRESETS,
 } from '../utils/calculations';
 
 function initPools() {
@@ -148,6 +149,30 @@ export function useCalculator() {
     setCalculatedResults(prev => { const next = { ...prev }; delete next[poolId]; return next; });
   }, []);
 
+  // Apply a workload preset to a pod profile — auto-fills CPU, memory, ephemeral, and sets memLim=memReq
+  const applyWorkloadPreset = useCallback((poolId, profileIndex, preset) => {
+    setPools(prev => {
+      const profiles = [...(prev[poolId].podProfiles || [])];
+      if (preset.id === 'custom') {
+        // Just mark workloadPreset, don't change values
+        profiles[profileIndex] = { ...profiles[profileIndex], workloadPreset: 'custom' };
+      } else {
+        profiles[profileIndex] = {
+          ...profiles[profileIndex],
+          workloadPreset: preset.id,
+          podCPUm: preset.podCPUm,
+          cpuUnit: preset.cpuUnit,
+          podMemReq: preset.podMemReq,
+          podMemLim: preset.podMemLim,  // memory limit = memory request by default
+          podEphGiB: preset.podEphGiB,
+        };
+      }
+      return { ...prev, [poolId]: { ...prev[poolId], podProfiles: profiles } };
+    });
+    // Clear calculated result so user must re-calculate
+    setCalculatedResults(prev => { const next = { ...prev }; delete next[poolId]; return next; });
+  }, []);
+
   // On-demand pool calculation — triggered by user clicking the Calculate button
   const calculatePool = useCallback((poolId) => {
     setPools(currentPools => {
@@ -191,7 +216,7 @@ export function useCalculator() {
   return {
     clusterMeta, setClusterMeta,
     pools, setPoolField, setPoolNum, togglePool, applyVmProfile, applyNodeType, resetPool, resetAll,
-    addPodProfile, removePodProfile, updatePodProfile, resetPodProfile,
+    addPodProfile, removePodProfile, updatePodProfile, resetPodProfile, applyWorkloadPreset,
     calculatePool,
     cp, setCpField, setCpNum,
     activePool, setActivePool,

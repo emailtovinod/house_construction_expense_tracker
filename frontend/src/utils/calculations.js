@@ -82,15 +82,69 @@ export const NODE_TYPE_PROFILES = [
 ];
 
 export const POOL_META = {
-  system:          { id: 'system',          label: 'system-pool',           short: 'System',    color: '#185FA5', bg: '#EBF4FF', taint: 'CriticalAddonsOnly=true:NoSchedule',       scaleType: 'Fixed',  cpuRatio: '1:4'      },
-  general:         { id: 'general',         label: 'general-pool',          short: 'General',   color: '#0F6E56', bg: '#E1F5EE', taint: 'None — default landing zone',               scaleType: 'Auto',   cpuRatio: '1:4'      },
-  cpuIntensive:    { id: 'cpuIntensive',    label: 'cpu-intensive-pool',    short: 'CPU',       color: '#A32D2D', bg: '#FCEBEB', taint: 'workload-type=cpu-intensive:NoSchedule',    scaleType: 'Auto',   cpuRatio: '1:2'      },
-  memoryIntensive: { id: 'memoryIntensive', label: 'memory-intensive-pool', short: 'Memory',    color: '#534AB7', bg: '#EEEDFE', taint: 'workload-type=memory-intensive:NoSchedule', scaleType: 'Auto',   cpuRatio: '1:8'      },
-  ioIntensive:     { id: 'ioIntensive',     label: 'io-intensive-pool',     short: 'I/O',       color: '#854F0B', bg: '#FAEEDA', taint: 'workload-type=io-intensive:NoSchedule',     scaleType: 'Manual', cpuRatio: '1:4+NVMe' },
-  batch:           { id: 'batch',           label: 'batch-pool',            short: 'Batch',     color: '#5F5E5A', bg: '#F1EFE8', taint: 'workload-type=batch:NoSchedule',            scaleType: 'Auto',   cpuRatio: '1:4'      },
+  system:          { id: 'system',          label: 'system-pool',           short: 'System',    color: '#185FA5', bg: '#EBF4FF', taint: 'CriticalAddonsOnly=true:NoSchedule',       scaleType: 'Fixed',  cpuRatio: '1:4',
+    desc: 'Cluster infrastructure services: CoreDNS, metrics-server, ingress controllers, cert-manager. Fixed 3-node pool (one per AZ).',
+    ratioRule: 'N/A — system services only',
+  },
+  general:         { id: 'general',         label: 'general-pool',          short: 'General',   color: '#0F6E56', bg: '#E1F5EE', taint: 'None — default landing zone',               scaleType: 'Auto',   cpuRatio: '1:4',
+    desc: 'Default landing zone for balanced workloads. REST APIs, microservices, web backends. Memory-to-CPU ratio between 2 and 6.',
+    ratioRule: 'Mem:CPU ratio 2\u20136 \u2192 General Purpose',
+  },
+  cpuIntensive:    { id: 'cpuIntensive',    label: 'cpu-intensive-pool',    short: 'CPU',       color: '#A32D2D', bg: '#FCEBEB', taint: 'workload-type=cpu-intensive:NoSchedule',    scaleType: 'Auto',   cpuRatio: '1:2',
+    desc: 'Compute-bound workloads: ML inference, video encoding, cryptographic operations, data compression. Low memory relative to CPU.',
+    ratioRule: 'Mem:CPU ratio \u2264 2 \u2192 CPU Intensive',
+  },
+  memoryIntensive: { id: 'memoryIntensive', label: 'memory-intensive-pool', short: 'Memory',    color: '#534AB7', bg: '#EEEDFE', taint: 'workload-type=memory-intensive:NoSchedule', scaleType: 'Auto',   cpuRatio: '1:8',
+    desc: 'Memory-bound workloads: JVM applications, in-memory caches (Redis, Memcached), Spark/Flink, large heaps. High memory relative to CPU.',
+    ratioRule: 'Mem:CPU ratio \u2265 8 \u2192 Memory Intensive',
+  },
+  ioIntensive:     { id: 'ioIntensive',     label: 'io-intensive-pool',     short: 'I/O',       color: '#854F0B', bg: '#FAEEDA', taint: 'workload-type=io-intensive:NoSchedule',     scaleType: 'Manual', cpuRatio: '1:4+NVMe',
+    desc: 'Storage-intensive workloads: databases (PostgreSQL, MySQL), message queues (Kafka, RabbitMQ), Elasticsearch. Requires NVMe-backed storage.',
+    ratioRule: 'Storage-bound — selected by I/O requirements',
+  },
+  batch:           { id: 'batch',           label: 'batch-pool',            short: 'Batch',     color: '#5F5E5A', bg: '#F1EFE8', taint: 'workload-type=batch:NoSchedule',            scaleType: 'Auto',   cpuRatio: '1:4',
+    desc: 'Short-lived and scheduled workloads: ETL pipelines, CI/CD runners, cron jobs, data processing. Can scale to zero when idle.',
+    ratioRule: 'Ephemeral jobs — selected by workload lifecycle',
+  },
 };
 
 export const POOL_ORDER = ['system','general','cpuIntensive','memoryIntensive','ioIntensive','batch'];
+
+/**
+ * Classify workload into a pool based on Memory-to-CPU ratio.
+ * ratio = container_memory_request (GiB) / container_cpu_request (vCPU)
+ *   ratio ≤ 2   → CPU Intensive
+ *   2 < ratio < 8 → General Purpose
+ *   ratio ≥ 8   → Memory Intensive
+ */
+export function classifyByMemCpuRatio(memMiB, cpuMillicores) {
+  if (!cpuMillicores || cpuMillicores <= 0) return null;
+  const memGiB = memMiB / 1024;
+  const cpuCores = cpuMillicores / 1000;
+  const ratio = memGiB / cpuCores;
+  if (ratio <= 2) return { pool: 'cpuIntensive', ratio: ratio.toFixed(1), label: 'CPU Intensive' };
+  if (ratio >= 8) return { pool: 'memoryIntensive', ratio: ratio.toFixed(1), label: 'Memory Intensive' };
+  return { pool: 'general', ratio: ratio.toFixed(1), label: 'General Purpose' };
+}
+
+/** Workload presets for pod profiles — selectable from a dropdown */
+export const WORKLOAD_PRESETS = [
+  { id: 'custom',       label: 'Custom',                         desc: 'Enter values manually',                                                          podCPUm: '',   cpuUnit: 'm',     podMemReq: '',   podMemLim: '',   podEphGiB: '' },
+  { id: 'web-api',      label: 'Web API / REST Service',         desc: 'Lightweight HTTP service — 250m CPU, 512 MiB RAM',                               podCPUm: 250,  cpuUnit: 'm',     podMemReq: 512,  podMemLim: 512,  podEphGiB: 1 },
+  { id: 'microservice', label: 'Microservice (Java/Go)',         desc: 'Typical microservice — 500m CPU, 1 GiB RAM',                                     podCPUm: 500,  cpuUnit: 'm',     podMemReq: 1024, podMemLim: 1024, podEphGiB: 1 },
+  { id: 'jvm-app',      label: 'JVM Application (Spring Boot)',  desc: 'Java app with heap — 1 core CPU, 2 GiB RAM',                                    podCPUm: 1,    cpuUnit: 'cores', podMemReq: 2048, podMemLim: 2048, podEphGiB: 2 },
+  { id: 'nodejs',       label: 'Node.js Service',                desc: 'Single-threaded event loop — 250m CPU, 256 MiB RAM',                             podCPUm: 250,  cpuUnit: 'm',     podMemReq: 256,  podMemLim: 256,  podEphGiB: 1 },
+  { id: 'python-api',   label: 'Python API (FastAPI/Flask)',     desc: 'Python web service — 500m CPU, 512 MiB RAM',                                     podCPUm: 500,  cpuUnit: 'm',     podMemReq: 512,  podMemLim: 512,  podEphGiB: 1 },
+  { id: 'ml-inference', label: 'ML Inference',                   desc: 'Model serving, compute-heavy — 2 cores CPU, 2 GiB RAM',                          podCPUm: 2,    cpuUnit: 'cores', podMemReq: 2048, podMemLim: 2048, podEphGiB: 2 },
+  { id: 'redis',        label: 'Redis / In-Memory Cache',        desc: 'Memory-heavy cache — 500m CPU, 4 GiB RAM',                                       podCPUm: 500,  cpuUnit: 'm',     podMemReq: 4096, podMemLim: 4096, podEphGiB: 1 },
+  { id: 'postgres',     label: 'PostgreSQL / MySQL',             desc: 'Relational database — 1 core CPU, 2 GiB RAM, I/O intensive',                     podCPUm: 1,    cpuUnit: 'cores', podMemReq: 2048, podMemLim: 2048, podEphGiB: 10 },
+  { id: 'kafka',        label: 'Kafka Broker',                   desc: 'Message broker — 1 core CPU, 4 GiB RAM, high I/O',                               podCPUm: 1,    cpuUnit: 'cores', podMemReq: 4096, podMemLim: 4096, podEphGiB: 20 },
+  { id: 'elasticsearch',label: 'Elasticsearch Node',             desc: 'Search/analytics — 2 cores CPU, 8 GiB RAM',                                      podCPUm: 2,    cpuUnit: 'cores', podMemReq: 8192, podMemLim: 8192, podEphGiB: 10 },
+  { id: 'spark-exec',   label: 'Spark Executor',                 desc: 'Big data processing — 2 cores CPU, 8 GiB RAM',                                   podCPUm: 2,    cpuUnit: 'cores', podMemReq: 8192, podMemLim: 8192, podEphGiB: 5 },
+  { id: 'etl-job',      label: 'ETL / Batch Job',                desc: 'Data pipeline job — 500m CPU, 1 GiB RAM, ephemeral',                             podCPUm: 500,  cpuUnit: 'm',     podMemReq: 1024, podMemLim: 1024, podEphGiB: 5 },
+  { id: 'ci-runner',    label: 'CI/CD Runner',                   desc: 'Build agent — 1 core CPU, 2 GiB RAM, high ephemeral',                            podCPUm: 1,    cpuUnit: 'cores', podMemReq: 2048, podMemLim: 2048, podEphGiB: 20 },
+  { id: 'nginx-proxy',  label: 'Nginx / Envoy Proxy',            desc: 'Reverse proxy / sidecar — 100m CPU, 128 MiB RAM',                               podCPUm: 100,  cpuUnit: 'm',     podMemReq: 128,  podMemLim: 128,  podEphGiB: 1 },
+];
 
 export function poolDefaults(poolId) {
   const base = {
