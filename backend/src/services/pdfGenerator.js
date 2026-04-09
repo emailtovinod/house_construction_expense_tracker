@@ -193,9 +193,9 @@ async function generateSizingReport({ state, results }) {
     if (profiles.length > 0) {
       doc.font('Helvetica-Bold').fontSize(7.5).fillColor(C.muted).text('POD PROFILES', margin + 4, y + 2);
       y += 14;
-      const profCols = [{ w: 95 }, { w: 40 }, { w: 50 }, { w: 35 }, { w: 50 }, { w: 50 }, { w: 50 }, { w: 45 }];
+      const profCols = [{ w: 80 }, { w: 65 }, { w: 35 }, { w: 45 }, { w: 30 }, { w: 42 }, { w: 42 }, { w: 35 }, { w: 40 }];
       const profRows = [
-        ['Profile name', 'Total pods', 'CPU req', 'Unit', 'Mem req (MiB)', 'Mem lim (MiB)', 'Eph (GiB)', 'QoS class'],
+        ['Profile name', 'Workload type', 'Pods', 'CPU req', 'Unit', 'Mem req', 'Mem lim', 'Eph', 'QoS'],
         ...profiles.map(pr => {
           const cpuUnit = pr.cpuUnit || 'm';
           const cpuVal = parseFloat(pr.podCPUm) || 0;
@@ -204,7 +204,8 @@ async function generateSizingReport({ state, results }) {
             : cpuMillicores > 0 && pr.podMemReq > 0 && pr.podMemReq === pr.podMemLim ? 'Guaranteed'
             : 'Burstable';
           const cpuDisplay = cpuUnit === 'cores' ? `${t(pr.podCPUm)} (${cpuMillicores}m)` : `${t(pr.podCPUm)}m`;
-          return [pr.name || '—', t(pr.totalPods), cpuDisplay, cpuUnit, t(pr.podMemReq), t(pr.podMemLim), t(pr.podEphGiB), qos];
+          const workloadType = pr.workloadPreset && pr.workloadPreset !== 'custom' ? pr.workloadPreset : 'Custom';
+          return [pr.name || '—', workloadType, t(pr.totalPods), cpuDisplay, cpuUnit, t(pr.podMemReq), t(pr.podMemLim), t(pr.podEphGiB), qos];
         }),
       ];
       y = table(doc, { x: margin, y, cols: profCols, headerBg: pm.color, rows: profRows });

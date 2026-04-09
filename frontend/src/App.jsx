@@ -24,7 +24,7 @@ export default function App() {
   const {
     clusterMeta, setClusterMeta,
     pools, setPoolField, setPoolNum, togglePool, applyVmProfile, applyNodeType, resetPool, resetAll,
-    addPodProfile, removePodProfile, updatePodProfile, resetPodProfile,
+    addPodProfile, removePodProfile, updatePodProfile, resetPodProfile, applyWorkloadPreset,
     calculatePool,
     cp, setCpField, setCpNum,
     activePool, setActivePool,
@@ -167,6 +167,7 @@ export default function App() {
             onRemoveProfile={(idx) => removePodProfile(activePool, idx)}
             onUpdateProfile={(idx, k, v) => updatePodProfile(activePool, idx, k, v)}
             onResetProfile={(idx) => resetPodProfile(activePool, idx)}
+            onApplyWorkloadPreset={(idx, preset) => applyWorkloadPreset(activePool, idx, preset)}
           />
 
           {/* Control Plane */}
