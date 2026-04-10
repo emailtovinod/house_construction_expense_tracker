@@ -78,19 +78,37 @@ function PoolRow({ id, pool, result, active }) {
     </div>
   );
   const hasResult = !!result;
+  const hasMultipleNodePools = hasResult && result.hasMultipleNodePools;
   return (
-    <div className={`pool-row-item${active ? ' active-pool-row' : ''}`} style={active ? { borderLeft: `3px solid ${meta.color}` } : {}}>
-      <div className="pool-row-dot" style={{ background: meta.color }} />
-      <div className="pool-row-info">
-        <span className="pool-row-name">{meta.label}</span>
-        <span className="pool-row-scale" style={{ color: meta.color }}>{meta.scaleType}</span>
+    <>
+      <div className={`pool-row-item${active ? ' active-pool-row' : ''}`} style={active ? { borderLeft: `3px solid ${meta.color}` } : {}}>
+        <div className="pool-row-dot" style={{ background: meta.color }} />
+        <div className="pool-row-info">
+          <span className="pool-row-name">{meta.label}</span>
+          <span className="pool-row-scale" style={{ color: meta.color }}>{meta.scaleType}{hasMultipleNodePools ? ` · ${result.nodePoolBreakdown.length} node pools` : ''}</span>
+        </div>
+        <div className="pool-row-nums">
+          <span className="pool-num" title="Required nodes">{hasResult ? result.finalNodes : '—'}<span className="pool-num-unit">n</span></span>
+          <span className="pool-num" title="vCPU total">{hasResult ? result.totalClusterVCPU : '—'}<span className="pool-num-unit">c</span></span>
+          <span className="pool-num" title="Memory GiB">{hasResult ? result.totalClusterMemGiB : '—'}<span className="pool-num-unit">G</span></span>
+        </div>
       </div>
-      <div className="pool-row-nums">
-        <span className="pool-num" title="Required nodes">{hasResult ? result.finalNodes : '—'}<span className="pool-num-unit">n</span></span>
-        <span className="pool-num" title="vCPU total">{hasResult ? result.totalClusterVCPU : '—'}<span className="pool-num-unit">c</span></span>
-        <span className="pool-num" title="Memory GiB">{hasResult ? result.totalClusterMemGiB : '—'}<span className="pool-num-unit">G</span></span>
-      </div>
-    </div>
+      {hasMultipleNodePools && result.nodePoolBreakdown.map((group, gi) => (
+        <div key={gi} className="pool-row-item pool-row-subgroup" style={{ borderLeftColor: meta.color + '80' }}>
+          <div className="pool-row-dot" style={{ background: meta.color + '60', width: 5, height: 5, marginLeft: 8 }} />
+          <div className="pool-row-info">
+            <span className="pool-row-name" style={{ fontSize: 10, color: 'var(--c-muted)' }}>
+              └ {group.hardware.label.replace(/ +— +/, ' ')}
+            </span>
+          </div>
+          <div className="pool-row-nums">
+            <span className="pool-num" style={{ fontSize: 10 }}>{group.finalNodes}<span className="pool-num-unit">n</span></span>
+            <span className="pool-num" style={{ fontSize: 10 }}>{group.totalClusterVCPU}<span className="pool-num-unit">c</span></span>
+            <span className="pool-num" style={{ fontSize: 10 }}>{group.totalClusterMemGiB}<span className="pool-num-unit">G</span></span>
+          </div>
+        </div>
+      ))}
+    </>
   );
 }
 

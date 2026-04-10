@@ -313,6 +313,34 @@ async function generateSizingReport({ state, results }) {
   ]});
   y += 16;
 
+  // Node Pool-wise breakdown (per node hardware configuration)
+  const hasAnyBreakdown = POOL_ORDER.some(id => {
+    const r = poolResults[id];
+    return pools[id].enabled && r && r.nodePoolBreakdown && r.nodePoolBreakdown.length > 0;
+  });
+  if (hasAnyBreakdown) {
+    if (y > 620) { doc.addPage(); y = 40; }
+    y = secHead(doc, 'Node Pool-wise Worker Node Breakdown', y, C.teal);
+    const npCols = [{ w:110 },{ w:140 },{ w:50 },{ w:60 },{ w:55 },{ w:90 }];
+    const npRows = [['Pool', 'Node Hardware', 'Profiles', 'Pods', 'Nodes', 'vCPU / RAM']];
+    POOL_ORDER.filter(id => pools[id].enabled).forEach(id => {
+      const r = poolResults[id];
+      if (!r || !r.nodePoolBreakdown) return;
+      r.nodePoolBreakdown.forEach(group => {
+        npRows.push([
+          POOL_META[id].label,
+          group.hardware.label,
+          `${group.profileCount}`,
+          `${group.totalPods}`,
+          `${group.finalNodes}`,
+          `${group.totalClusterVCPU}c / ${group.totalClusterMemGiB}G`,
+        ]);
+      });
+    });
+    y = table(doc, { x: margin, y, cols: npCols, headerBg: C.teal, rows: npRows });
+    y += 16;
+  }
+
   // ── PAGE 4: Recommendations ──────────────────────────────────────────────
   doc.addPage();
   doc.rect(0, 0, pageW, 30).fill(C.bg);

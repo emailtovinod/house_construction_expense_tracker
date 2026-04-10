@@ -855,6 +855,84 @@ html, body, #root { height: 100%; font-family: var(--font-sans); background: var
 .pool-suggestion-text { flex: 1; }
 .pool-suggestion-pool { font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 
+/* ── Node Pool-wise breakdown ─────────────────────────────────────────────── */
+.node-pool-breakdown {
+  margin-top: 14px; padding: 12px 14px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-left: 4px solid var(--c-teal);
+  border-radius: var(--radius-md);
+}
+[data-theme="dark"] .node-pool-breakdown { background: #151E2D; border-color: #2D3748; }
+.node-pool-breakdown-header { margin-bottom: 10px; }
+.node-pool-breakdown-title {
+  font-size: 12px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.04em;
+}
+.node-pool-breakdown-subtitle {
+  font-size: 11px; color: var(--c-muted);
+  margin-top: 2px;
+}
+.node-pool-breakdown-subtitle strong { color: var(--c-text); font-family: var(--font-mono); }
+
+.node-pool-breakdown-table {
+  display: flex; flex-direction: column; gap: 0;
+  border: 1px solid var(--c-border); border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+[data-theme="dark"] .node-pool-breakdown-table { border-color: #2D3748; }
+
+.np-row {
+  display: grid;
+  grid-template-columns: 2fr 0.8fr 0.6fr 0.7fr 0.6fr 1.2fr;
+  gap: 8px; padding: 8px 10px;
+  font-size: 11px;
+  border-bottom: 1px solid var(--c-border);
+  border-left: 3px solid transparent;
+  align-items: center;
+}
+[data-theme="dark"] .np-row { border-bottom-color: #2D3748; }
+.np-row:last-child { border-bottom: none; }
+.np-header {
+  background: var(--c-bg);
+  font-size: 9px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.05em;
+  color: var(--c-muted);
+  border-left-color: transparent !important;
+}
+[data-theme="dark"] .np-header { background: #0F1724; }
+.np-total {
+  font-size: 11px; font-weight: 700;
+  border-top: 2px solid var(--c-border) !important;
+}
+.np-cell { min-width: 0; }
+.np-hw { display: flex; flex-direction: column; gap: 2px; }
+.np-hw strong { font-size: 11px; color: var(--c-text); }
+.np-hw-spec {
+  font-size: 10px; color: var(--c-muted);
+  font-family: var(--font-mono);
+}
+.np-pods, .np-density, .np-nodes { font-family: var(--font-mono); text-align: center; }
+.np-nodes strong { font-size: 14px; }
+.np-resources { font-family: var(--font-mono); font-size: 10px; color: var(--c-muted); text-align: right; }
+.np-profiles { font-size: 10px; color: var(--c-muted); text-align: center; }
+
+/* Sub-group rows in summary panel pool breakdown */
+.pool-row-subgroup {
+  padding: 2px 8px 2px 20px !important;
+  background: transparent;
+  border-left-width: 2px !important;
+  border-left-style: solid;
+  margin-bottom: 1px !important;
+}
+.pool-row-subgroup .pool-row-info { min-width: 0; }
+.pool-row-subgroup .pool-row-name {
+  font-size: 10px !important;
+  color: var(--c-muted) !important;
+  font-family: var(--font-mono);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
 /* ══════════════════════════════════════════════════════════════════════════════
    GLOBAL STANDARDS UX ENHANCEMENTS
    ══════════════════════════════════════════════════════════════════════════════ */
@@ -1071,6 +1149,8 @@ button:focus-visible {
   .field-grid-2 { grid-template-columns: 1fr; }
   .pool-tabs { grid-template-columns: repeat(2, 1fr); }
   .header-stats { flex-wrap: wrap; }
+  .np-row { grid-template-columns: 2fr 0.6fr 0.8fr; font-size: 10px; }
+  .np-row .np-profiles, .np-row .np-density, .np-row .np-resources { display: none; }
 }
 
 /* ── Smooth scrollbar for the whole page ──────────────────────────────────── */

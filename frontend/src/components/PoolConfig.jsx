@@ -133,6 +133,27 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
                 </select>
               </div>
 
+              {/* Node Hardware selection — one per pod profile, enables Node Pool-wise calculation */}
+              <div className="workload-preset-row">
+                <div className="field-label-row">
+                  <span className="field-label">Node hardware configuration</span>
+                  <span className="info-icon" title="Select the node VM size for this pod profile. Profiles sharing the same node hardware are grouped into one Node Pool. Different hardware creates separate Node Pools within this pool.">?</span>
+                </div>
+                <select
+                  value={profile.nodeProfileIdx === null || profile.nodeProfileIdx === undefined ? '' : profile.nodeProfileIdx}
+                  onChange={e => onUpdateProfile(idx, 'nodeProfileIdx', e.target.value === '' ? null : e.target.value)}
+                  className="workload-preset-select"
+                  aria-label={`Node hardware for profile ${idx + 1}`}
+                >
+                  <option value="">Inherit from pool ({s.nodeVCPU} vCPU / {s.nodeRamGiB} GiB)</option>
+                  {VM_PROFILES.map((p, i) => (
+                    p.vcpu !== null && (
+                      <option key={i} value={i}>{p.label}</option>
+                    )
+                  ))}
+                </select>
+              </div>
+
               <div className="field-grid-3" style={{ marginTop: 10 }}>
                 <Field label="Total pods" desc="Total pods to schedule across all nodes in this pool for this profile." value={profile.totalPods} onChange={v => onUpdateProfile(idx, 'totalPods', v)} unit="pods" />
                 <CpuField
@@ -209,6 +230,61 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
           <div className="binding-row binding-row-empty">
             <span className="binding-label">Binding constraint:</span>
             <span className="binding-detail" style={{ color: 'var(--c-hint)' }}>Click Calculate to see results</span>
+          </div>
+        )}
+
+        {/* Node Pool-wise breakdown — shows required worker nodes per node hardware group */}
+        {hasResult && r.nodePoolBreakdown && r.nodePoolBreakdown.length > 0 && (
+          <div className="node-pool-breakdown" style={{ borderColor: meta.color + '40' }}>
+            <div className="node-pool-breakdown-header">
+              <div className="node-pool-breakdown-title" style={{ color: meta.color }}>
+                Required Worker Nodes — Node Pool Breakdown
+              </div>
+              <div className="node-pool-breakdown-subtitle">
+                {r.nodePoolBreakdown.length} node pool{r.nodePoolBreakdown.length !== 1 ? 's' : ''} in {meta.label} · Total: <strong style={{ color: meta.color }}>{r.finalNodes} nodes</strong>
+              </div>
+            </div>
+            <div className="node-pool-breakdown-table">
+              <div className="np-row np-header">
+                <span className="np-cell np-hw">Node Hardware</span>
+                <span className="np-cell np-profiles">Pod Profiles</span>
+                <span className="np-cell np-pods">Pods</span>
+                <span className="np-cell np-density">Pods/Node</span>
+                <span className="np-cell np-nodes">Nodes</span>
+                <span className="np-cell np-resources">Total vCPU / RAM</span>
+              </div>
+              {r.nodePoolBreakdown.map((group, gi) => (
+                <div key={gi} className="np-row" style={{ borderLeftColor: meta.color }}>
+                  <span className="np-cell np-hw">
+                    <strong>{group.hardware.label}</strong>
+                    <span className="np-hw-spec">{group.nodeVCPU} vCPU / {group.nodeRamGiB} GiB</span>
+                  </span>
+                  <span className="np-cell np-profiles" title={group.profileNames.join(', ')}>
+                    {group.profileCount} profile{group.profileCount !== 1 ? 's' : ''}
+                  </span>
+                  <span className="np-cell np-pods">{group.totalPods}</span>
+                  <span className="np-cell np-density">{group.podsPerNode}</span>
+                  <span className="np-cell np-nodes" style={{ color: meta.color }}>
+                    <strong>{group.finalNodes}</strong>
+                  </span>
+                  <span className="np-cell np-resources">
+                    {group.totalClusterVCPU} vCPU · {group.totalClusterMemGiB} GiB
+                  </span>
+                </div>
+              ))}
+              <div className="np-row np-total" style={{ background: meta.bg + '80', borderLeftColor: meta.color }}>
+                <span className="np-cell np-hw"><strong>POOL TOTAL</strong></span>
+                <span className="np-cell np-profiles">—</span>
+                <span className="np-cell np-pods"><strong>{r.totalPods}</strong></span>
+                <span className="np-cell np-density">—</span>
+                <span className="np-cell np-nodes" style={{ color: meta.color }}>
+                  <strong>{r.finalNodes}</strong>
+                </span>
+                <span className="np-cell np-resources">
+                  <strong>{r.totalClusterVCPU} vCPU · {r.totalClusterMemGiB} GiB</strong>
+                </span>
+              </div>
+            </div>
           </div>
         )}
       </SectionCard>

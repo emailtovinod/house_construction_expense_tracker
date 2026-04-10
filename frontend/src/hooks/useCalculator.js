@@ -126,6 +126,9 @@ export function useCalculator() {
       const profiles = [...(prev[poolId].podProfiles || [])];
       if (key === 'name' || key === 'cpuUnit') {
         profiles[profileIndex] = { ...profiles[profileIndex], [key]: val };
+      } else if (key === 'nodeProfileIdx') {
+        // null = inherit from pool; otherwise integer index into VM_PROFILES
+        profiles[profileIndex] = { ...profiles[profileIndex], nodeProfileIdx: val === null || val === '' ? null : parseInt(val, 10) };
       } else {
         // Allow empty string to persist so the field shows blank; only convert for calculations
         if (val !== '' && isNaN(parseFloat(val))) return prev;
@@ -133,6 +136,10 @@ export function useCalculator() {
       }
       return { ...prev, [poolId]: { ...prev[poolId], podProfiles: profiles } };
     });
+    // Clear calculated result so user must re-calculate when hardware changes
+    if (key === 'nodeProfileIdx') {
+      setCalculatedResults(prev => { const next = { ...prev }; delete next[poolId]; return next; });
+    }
   }, []);
 
   // Reset a single pod profile's numeric fields to empty values (preserves name)
@@ -142,6 +149,7 @@ export function useCalculator() {
       profiles[profileIndex] = {
         ...profiles[profileIndex],
         totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '',
+        nodeProfileIdx: null,
       };
       return { ...prev, [poolId]: { ...prev[poolId], podProfiles: profiles } };
     });

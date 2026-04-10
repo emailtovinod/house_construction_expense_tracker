@@ -44,7 +44,7 @@ export function formatCPUDisplay(value, unit) {
 }
 
 export function podProfileDefault(name = 'Profile 1') {
-  return { name, totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '' };
+  return { name, totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null };
 }
 
 // Node type profiles — sets VM size defaults and describes intended workload class
@@ -163,7 +163,7 @@ export function poolDefaults(poolId) {
   };
   const overrides = {
     system: {
-      podProfiles: [{ name: 'System pods', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '' }],
+      podProfiles: [{ name: 'System pods', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null }],
       vmProfileIdx: 1, nodeVCPU: 4, nodeRamGiB: 16, rootDiskGiB: 100,
       kubeResCPUm: calcKubeReservedCPUm(4),
       kubeResMemMiB: calcKubeReservedMemMiB(16),
@@ -171,69 +171,170 @@ export function poolDefaults(poolId) {
       failTolPct: 0, surgePct: 0, minNodes: 3, maxNodes: 3,
     },
     general: {
-      podProfiles: [{ name: 'General workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '' }],
+      podProfiles: [{ name: 'General workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null }],
     },
     cpuIntensive: {
-      podProfiles: [{ name: 'CPU workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '' }],
+      podProfiles: [{ name: 'CPU workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null }],
       vmProfileIdx: 6, nodeVCPU: 32, nodeRamGiB: 64, rootDiskGiB: 200,
       kubeResCPUm: calcKubeReservedCPUm(32),
       kubeResMemMiB: calcKubeReservedMemMiB(64),
       sysResCPUm: 1000, maxPodsNode: 50, minNodes: 2, maxNodes: 15,
     },
     memoryIntensive: {
-      podProfiles: [{ name: 'Memory workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '' }],
+      podProfiles: [{ name: 'Memory workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null }],
       vmProfileIdx: 5, nodeVCPU: 16, nodeRamGiB: 128, rootDiskGiB: 200,
       kubeResCPUm: calcKubeReservedCPUm(16),
       kubeResMemMiB: calcKubeReservedMemMiB(128),
       maxPodsNode: 30, minNodes: 2, maxNodes: 10,
     },
     ioIntensive: {
-      podProfiles: [{ name: 'I/O workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '' }],
+      podProfiles: [{ name: 'I/O workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null }],
       vmProfileIdx: 2, nodeVCPU: 8, nodeRamGiB: 32, rootDiskGiB: 500,
       surgePct: 0, minNodes: 3, maxNodes: 9,
     },
     batch: {
-      podProfiles: [{ name: 'Batch jobs', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '' }],
+      podProfiles: [{ name: 'Batch jobs', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null }],
       failTolPct: 50, surgePct: 10, minNodes: 0, maxNodes: 30,
     },
   };
   return { ...base, ...(overrides[poolId] || {}) };
 }
 
-export function calculate(s) {
-  const profiles = s.podProfiles || [];
-  const totalPods     = profiles.reduce((sum, p) => sum + (parseFloat(p.totalPods)  || 0), 0);
-  const totalCPUReq   = profiles.reduce((sum, p) => {
+/**
+ * Resolve the effective node hardware (vCPU, RAM, label) for a pod profile.
+ * Returns the pool's node config when the profile has no override.
+ */
+function resolveNodeHardware(profile, poolState) {
+  const idx = profile.nodeProfileIdx;
+  if (idx === null || idx === undefined || idx === '' || idx === 0) {
+    // Inherit from pool (idx 0 is 'Custom', also means inherit)
+    return {
+      key: `pool-${poolState.nodeVCPU}-${poolState.nodeRamGiB}`,
+      nodeVCPU: poolState.nodeVCPU,
+      nodeRamGiB: poolState.nodeRamGiB,
+      label: `Pool default (${poolState.nodeVCPU} vCPU / ${poolState.nodeRamGiB} GiB)`,
+      profileIdx: null,
+      isPoolDefault: true,
+    };
+  }
+  const vm = VM_PROFILES[idx];
+  if (!vm || vm.vcpu === null) {
+    return {
+      key: `pool-${poolState.nodeVCPU}-${poolState.nodeRamGiB}`,
+      nodeVCPU: poolState.nodeVCPU,
+      nodeRamGiB: poolState.nodeRamGiB,
+      label: `Pool default (${poolState.nodeVCPU} vCPU / ${poolState.nodeRamGiB} GiB)`,
+      profileIdx: null,
+      isPoolDefault: true,
+    };
+  }
+  return {
+    key: `vm-${idx}-${vm.vcpu}-${vm.ramGiB}`,
+    nodeVCPU: vm.vcpu,
+    nodeRamGiB: vm.ramGiB,
+    label: vm.label,
+    profileIdx: idx,
+    isPoolDefault: false,
+  };
+}
+
+/**
+ * Calculate node requirements for a single "node pool group" — a set of
+ * pod profiles that share the same node hardware configuration.
+ */
+function calculateGroup(groupProfiles, hardware, poolState) {
+  const s = poolState;
+  const totalPods = groupProfiles.reduce((sum, p) => sum + (parseFloat(p.totalPods) || 0), 0);
+  const totalCPUReq = groupProfiles.reduce((sum, p) => {
     const cpuMillicores = normalizeCPUToMillicores(p.podCPUm, p.cpuUnit || 'm');
     return sum + (parseFloat(p.totalPods) || 0) * cpuMillicores;
   }, 0);
-  const totalMemReq   = profiles.reduce((sum, p) => sum + (parseFloat(p.totalPods)  || 0) * (parseFloat(p.podMemReq)  || 0), 0);
-  const weightedAvgCPUm   = totalPods > 0 ? totalCPUReq  / totalPods : 0;
-  const weightedAvgMemReq = totalPods > 0 ? totalMemReq  / totalPods : 0;
+  const totalMemReq = groupProfiles.reduce((sum, p) => sum + (parseFloat(p.totalPods) || 0) * (parseFloat(p.podMemReq) || 0), 0);
+  const weightedAvgCPUm = totalPods > 0 ? totalCPUReq / totalPods : 0;
+  const weightedAvgMemReq = totalPods > 0 ? totalMemReq / totalPods : 0;
 
-  const totalNodeCPUm   = s.nodeVCPU * 1000;
-  const totalNodeMemMiB = s.nodeRamGiB * 1024;
-  const dsTotalCPUm     = s.dsCount * s.dsAvgCPUm;
-  const dsTotalMemMiB   = s.dsCount * s.dsAvgMemMiB;
-  const allocCPUm       = totalNodeCPUm   - s.kubeResCPUm  - s.sysResCPUm  - dsTotalCPUm;
-  const allocMemMiB     = totalNodeMemMiB - s.kubeResMemMiB - s.sysResMemMiB - s.evictMemMiB - dsTotalMemMiB;
-  const podsByCPU       = weightedAvgCPUm   > 0 ? Math.floor(allocCPUm   / weightedAvgCPUm)   : s.maxPodsNode;
-  const podsByMem       = weightedAvgMemReq > 0 ? Math.floor(allocMemMiB / weightedAvgMemReq) : s.maxPodsNode;
-  // kubelet --max-pods counts ALL pods including DaemonSets;
-  // subtract dsCount to get effective slots available for workload pods
+  // Use hardware-specific vCPU/RAM, recompute kube-reserved for this node size
+  const nodeVCPU = hardware.nodeVCPU;
+  const nodeRamGiB = hardware.nodeRamGiB;
+  const kubeResCPUm = hardware.isPoolDefault ? s.kubeResCPUm : calcKubeReservedCPUm(nodeVCPU);
+  const kubeResMemMiB = hardware.isPoolDefault ? s.kubeResMemMiB : calcKubeReservedMemMiB(nodeRamGiB);
+
+  const totalNodeCPUm = nodeVCPU * 1000;
+  const totalNodeMemMiB = nodeRamGiB * 1024;
+  const dsTotalCPUm = s.dsCount * s.dsAvgCPUm;
+  const dsTotalMemMiB = s.dsCount * s.dsAvgMemMiB;
+  const allocCPUm = totalNodeCPUm - kubeResCPUm - s.sysResCPUm - dsTotalCPUm;
+  const allocMemMiB = totalNodeMemMiB - kubeResMemMiB - s.sysResMemMiB - s.evictMemMiB - dsTotalMemMiB;
+  const podsByCPU = weightedAvgCPUm > 0 ? Math.floor(allocCPUm / weightedAvgCPUm) : s.maxPodsNode;
+  const podsByMem = weightedAvgMemReq > 0 ? Math.floor(allocMemMiB / weightedAvgMemReq) : s.maxPodsNode;
   const effectiveMaxPods = Math.max(1, s.maxPodsNode - s.dsCount);
-  // Use the user-configured Max pods / node (less DaemonSet overhead) as the
-  // authoritative pod density for node count derivation. podsByCPU and podsByMem
-  // remain as informational sanity checks surfaced in the binding constraint row.
-  const podsPerNode     = effectiveMaxPods;
-  // Flag if the configured density is not supported by available resources
+  const podsPerNode = effectiveMaxPods;
   const resourceUnderCapacity = (weightedAvgCPUm > 0 || weightedAvgMemReq > 0) &&
     (podsByCPU < effectiveMaxPods || podsByMem < effectiveMaxPods);
-  const baseNodes       = totalPods > 0 ? Math.ceil(totalPods / podsPerNode) : 0;
-  const az              = Math.max(1, s.azCount);
-  const haNodes         = baseNodes * (1 + s.failTolPct / 100) * (1 + s.surgePct / 100);
-  const rawFinal        = Math.ceil(haNodes / az) * az;
-  const finalNodes      = Math.max(rawFinal, s.minNodes || 0);
+  const baseNodes = totalPods > 0 ? Math.ceil(totalPods / podsPerNode) : 0;
+  const az = Math.max(1, s.azCount);
+  const haNodes = baseNodes * (1 + s.failTolPct / 100) * (1 + s.surgePct / 100);
+  const rawFinal = Math.ceil(haNodes / az) * az;
+  const finalNodes = Math.max(rawFinal, s.minNodes || 0);
+
+  return {
+    hardware,
+    nodeVCPU, nodeRamGiB,
+    kubeResCPUm, kubeResMemMiB,
+    totalNodeCPUm, totalNodeMemMiB,
+    dsTotalCPUm, dsTotalMemMiB,
+    allocCPUm, allocMemMiB,
+    podsByCPU, podsByMem, effectiveMaxPods, podsPerNode,
+    resourceUnderCapacity,
+    bindingConstraint: resourceUnderCapacity
+      ? (podsByCPU <= podsByMem ? 'CPU' : 'Memory')
+      : 'MaxPods',
+    baseNodes, finalNodes, totalPods,
+    totalClusterVCPU: finalNodes * nodeVCPU,
+    totalClusterMemGiB: finalNodes * nodeRamGiB,
+    podAggrCPUm: totalCPUReq,
+    podAggrMemGiB: +(totalMemReq / 1024).toFixed(1),
+    profileCount: groupProfiles.length,
+    profileNames: groupProfiles.map(p => p.name),
+    isOverReserved: allocCPUm < 0 || allocMemMiB < 0,
+    isLowDensity: podsPerNode < 5 && !(allocCPUm < 0 || allocMemMiB < 0) && totalPods > 0,
+  };
+}
+
+export function calculate(s) {
+  const profiles = s.podProfiles || [];
+
+  // Group pod profiles by their selected node hardware. Each unique hardware
+  // configuration becomes a sub-pool ("node pool") within the pool.
+  const groups = new Map();
+  profiles.forEach(p => {
+    const hw = resolveNodeHardware(p, s);
+    if (!groups.has(hw.key)) {
+      groups.set(hw.key, { hardware: hw, profiles: [] });
+    }
+    groups.get(hw.key).profiles.push(p);
+  });
+
+  // Calculate each node pool group
+  const nodePoolBreakdown = [];
+  groups.forEach(({ hardware, profiles: groupProfiles }) => {
+    nodePoolBreakdown.push(calculateGroup(groupProfiles, hardware, s));
+  });
+
+  // Sort breakdown: pool default first, then by node size
+  nodePoolBreakdown.sort((a, b) => {
+    if (a.hardware.isPoolDefault && !b.hardware.isPoolDefault) return -1;
+    if (!a.hardware.isPoolDefault && b.hardware.isPoolDefault) return 1;
+    return a.nodeVCPU - b.nodeVCPU;
+  });
+
+  // Aggregate pool-level totals from all groups
+  const poolTotalNodes = nodePoolBreakdown.reduce((sum, g) => sum + g.finalNodes, 0);
+  const poolTotalVCPU = nodePoolBreakdown.reduce((sum, g) => sum + g.totalClusterVCPU, 0);
+  const poolTotalMemGiB = nodePoolBreakdown.reduce((sum, g) => sum + g.totalClusterMemGiB, 0);
+  const poolTotalPods = nodePoolBreakdown.reduce((sum, g) => sum + g.totalPods, 0);
+  const poolAggrCPUm = nodePoolBreakdown.reduce((sum, g) => sum + g.podAggrCPUm, 0);
+  const poolAggrMemGiB = +nodePoolBreakdown.reduce((sum, g) => sum + g.podAggrMemGiB, 0).toFixed(1);
 
   // Worst-case QoS across all profiles
   const qosRank = { BestEffort: 0, Burstable: 1, Guaranteed: 2 };
@@ -245,24 +346,40 @@ export function calculate(s) {
       }, 'Guaranteed')
     : 'BestEffort';
 
-  // Density is driven by Max pods / node (less DaemonSet overhead). The binding
-  // constraint indicates whether any resource dimension would limit this density.
-  const bindingConstraint = resourceUnderCapacity
-    ? (podsByCPU <= podsByMem ? 'CPU' : 'Memory')
-    : 'MaxPods';
+  // For legacy single-group fields (used by existing UI for active pool display),
+  // surface the values from the FIRST (primary) group
+  const primary = nodePoolBreakdown[0] || {};
 
   return {
-    totalNodeCPUm, totalNodeMemMiB, dsTotalCPUm, dsTotalMemMiB,
-    allocCPUm, allocMemMiB, podsByCPU, podsByMem, effectiveMaxPods, podsPerNode,
-    bindingConstraint, resourceUnderCapacity,
-    baseNodes, finalNodes, totalPods,
-    totalClusterVCPU:   finalNodes * s.nodeVCPU,
-    totalClusterMemGiB: finalNodes * s.nodeRamGiB,
-    podAggrCPUm:        totalCPUReq,
-    podAggrMemGiB:      +(totalMemReq / 1024).toFixed(1),
+    // Legacy single-group fields (backward compatible display)
+    totalNodeCPUm: primary.totalNodeCPUm,
+    totalNodeMemMiB: primary.totalNodeMemMiB,
+    dsTotalCPUm: primary.dsTotalCPUm,
+    dsTotalMemMiB: primary.dsTotalMemMiB,
+    allocCPUm: primary.allocCPUm,
+    allocMemMiB: primary.allocMemMiB,
+    podsByCPU: primary.podsByCPU,
+    podsByMem: primary.podsByMem,
+    effectiveMaxPods: primary.effectiveMaxPods,
+    podsPerNode: primary.podsPerNode,
+    bindingConstraint: primary.bindingConstraint,
+    resourceUnderCapacity: primary.resourceUnderCapacity,
+    baseNodes: primary.baseNodes,
+
+    // Pool-level aggregate (sum across all node pool groups)
+    finalNodes: poolTotalNodes,
+    totalPods: poolTotalPods,
+    totalClusterVCPU: poolTotalVCPU,
+    totalClusterMemGiB: poolTotalMemGiB,
+    podAggrCPUm: poolAggrCPUm,
+    podAggrMemGiB: poolAggrMemGiB,
     qos,
-    isOverReserved: allocCPUm < 0 || allocMemMiB < 0,
-    isLowDensity:   podsPerNode < 5 && !(allocCPUm < 0 || allocMemMiB < 0) && totalPods > 0,
+    isOverReserved: nodePoolBreakdown.some(g => g.isOverReserved),
+    isLowDensity: nodePoolBreakdown.some(g => g.isLowDensity),
+
+    // New: per-node-pool breakdown
+    nodePoolBreakdown,
+    hasMultipleNodePools: nodePoolBreakdown.length > 1,
   };
 }
 
