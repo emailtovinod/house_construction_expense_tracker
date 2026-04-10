@@ -191,15 +191,18 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
           Calculate Number of Nodes required in the Pool
         </button>
 
-        {/* Binding constraint indicator — only shown after calculation */}
+        {/* Pod density indicator — only shown after calculation */}
         {hasResult ? (
           <div className="binding-row">
-            <span className="binding-label">Binding constraint:</span>
-            <span className={`binding-chip ${r.bindingConstraint === 'CPU' ? 'cpu' : r.bindingConstraint === 'Memory' ? 'mem' : 'maxpods'}`}>
-              {r.bindingConstraint}-bound
+            <span className="binding-label">Pod density:</span>
+            <span className="binding-chip maxpods">
+              {r.podsPerNode} pods/node (from Max pods field)
             </span>
             <span className="binding-detail">
-              pods by CPU: {r.podsByCPU} · pods by memory: {r.podsByMem} · max pods (effective): {r.effectiveMaxPods} ({s.maxPodsNode} − {s.dsCount} DS) · result: {r.podsPerNode}/node
+              effective max pods: {r.effectiveMaxPods} ({s.maxPodsNode} − {s.dsCount} DS) · resource capacity check → pods by CPU: {r.podsByCPU} · pods by memory: {r.podsByMem}
+              {r.resourceUnderCapacity && (
+                <span style={{ color: '#854F0B', fontWeight: 600 }}> · ⚠ resources limit density to {Math.min(r.podsByCPU, r.podsByMem)}</span>
+              )}
             </span>
           </div>
         ) : (

@@ -222,7 +222,13 @@ export function calculate(s) {
   // kubelet --max-pods counts ALL pods including DaemonSets;
   // subtract dsCount to get effective slots available for workload pods
   const effectiveMaxPods = Math.max(1, s.maxPodsNode - s.dsCount);
-  const podsPerNode     = Math.max(1, Math.min(podsByCPU, podsByMem, effectiveMaxPods));
+  // Use the user-configured Max pods / node (less DaemonSet overhead) as the
+  // authoritative pod density for node count derivation. podsByCPU and podsByMem
+  // remain as informational sanity checks surfaced in the binding constraint row.
+  const podsPerNode     = effectiveMaxPods;
+  // Flag if the configured density is not supported by available resources
+  const resourceUnderCapacity = (weightedAvgCPUm > 0 || weightedAvgMemReq > 0) &&
+    (podsByCPU < effectiveMaxPods || podsByMem < effectiveMaxPods);
   const baseNodes       = totalPods > 0 ? Math.ceil(totalPods / podsPerNode) : 0;
   const az              = Math.max(1, s.azCount);
   const haNodes         = baseNodes * (1 + s.failTolPct / 100) * (1 + s.surgePct / 100);
@@ -239,15 +245,16 @@ export function calculate(s) {
       }, 'Guaranteed')
     : 'BestEffort';
 
-  // Determine which constraint limits pod density
-  const bindingConstraint =
-    podsPerNode === effectiveMaxPods ? 'MaxPods' :
-    podsByCPU <= podsByMem ? 'CPU' : 'Memory';
+  // Density is driven by Max pods / node (less DaemonSet overhead). The binding
+  // constraint indicates whether any resource dimension would limit this density.
+  const bindingConstraint = resourceUnderCapacity
+    ? (podsByCPU <= podsByMem ? 'CPU' : 'Memory')
+    : 'MaxPods';
 
   return {
     totalNodeCPUm, totalNodeMemMiB, dsTotalCPUm, dsTotalMemMiB,
     allocCPUm, allocMemMiB, podsByCPU, podsByMem, effectiveMaxPods, podsPerNode,
-    bindingConstraint,
+    bindingConstraint, resourceUnderCapacity,
     baseNodes, finalNodes, totalPods,
     totalClusterVCPU:   finalNodes * s.nodeVCPU,
     totalClusterMemGiB: finalNodes * s.nodeRamGiB,
@@ -299,6 +306,10 @@ export function generateRecommendations(poolId, s, r) {
     recs.push({ type: 'danger',  text: `Reservations exceed node capacity on ${meta.label}. Increase VM size or reduce reserved values.` });
   if (r.isLowDensity)
     recs.push({ type: 'warning', text: `Low pod density (${r.podsPerNode}/node) on ${meta.label}. Consider a larger VM or reducing pod resource requests.` });
+  if (r.resourceUnderCapacity) {
+    const resourceMin = Math.min(r.podsByCPU, r.podsByMem);
+    recs.push({ type: 'warning', text: `${meta.label}: Max pods/node is set to ${s.maxPodsNode} but resources only support ${resourceMin} pods/node. Either lower Max pods/node or increase VM size.` });
+  }
   if (r.bindingConstraint === 'CPU' && s.nodeVCPU < 16 && poolId !== 'system')
     recs.push({ type: 'info',    text: `${meta.label} is CPU-bound. Consider the cpu-intensive pool or a compute-optimised VM template.` });
   if (r.bindingConstraint === 'Memory' && s.nodeRamGiB < 64 && poolId !== 'system')
