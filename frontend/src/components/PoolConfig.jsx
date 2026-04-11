@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { VM_PROFILES, POOL_META, NODE_TYPE_PROFILES, WORKLOAD_PRESETS, generateRecommendations, normalizeCPUToMillicores, classifyByMemCpuRatio } from "../utils/calculations";
+import { VM_PROFILES, POOL_META, NODE_TYPE_PROFILES, WORKLOAD_PRESETS, generateRecommendations, normalizeCPUToMillicores, classifyByMemCpuRatio, computeRecommendedHardware } from "../utils/calculations";
 import { Field, CpuField, ToggleField, SubSection, SectionCard } from './Field';
 
 
@@ -134,25 +134,101 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
               </div>
 
               {/* Node Hardware selection — one per pod profile, enables Node Pool-wise calculation */}
-              <div className="workload-preset-row">
-                <div className="field-label-row">
-                  <span className="field-label">Node hardware configuration</span>
-                  <span className="info-icon" title="Select the node VM size for this pod profile. Profiles sharing the same node hardware are grouped into one Node Pool. Different hardware creates separate Node Pools within this pool.">?</span>
-                </div>
-                <select
-                  value={profile.nodeProfileIdx === null || profile.nodeProfileIdx === undefined ? '' : profile.nodeProfileIdx}
-                  onChange={e => onUpdateProfile(idx, 'nodeProfileIdx', e.target.value === '' ? null : e.target.value)}
-                  className="workload-preset-select"
-                  aria-label={`Node hardware for profile ${idx + 1}`}
-                >
-                  <option value="">Inherit from pool ({s.nodeVCPU} vCPU / {s.nodeRamGiB} GiB)</option>
-                  {VM_PROFILES.map((p, i) => (
-                    p.vcpu !== null && (
-                      <option key={i} value={i}>{p.label}</option>
-                    )
-                  ))}
-                </select>
-              </div>
+              {(() => {
+                const recommended = computeRecommendedHardware(profile);
+                const currentIdx = profile.nodeProfileIdx;
+                const isRecommended = currentIdx === 'recommended';
+                const isCustom = currentIdx === 'custom';
+                const selectValue =
+                  currentIdx === null || currentIdx === undefined ? '' :
+                  currentIdx === 'recommended' ? 'recommended' :
+                  currentIdx === 'custom' ? 'custom' :
+                  String(currentIdx);
+                return (
+                  <>
+                    <div className="workload-preset-row">
+                      <div className="field-label-row">
+                        <span className="field-label">Node hardware configuration</span>
+                        <span className="info-icon" title="Select the node VM size for this pod profile. Choose Recommended (auto from Mem:CPU ratio), a Pre-defined profile, or Custom (specify your own vCPU/RAM). Profiles sharing the same node hardware are grouped into one Node Pool.">?</span>
+                      </div>
+                      <select
+                        value={selectValue}
+                        onChange={e => {
+                          const v = e.target.value;
+                          onUpdateProfile(idx, 'nodeProfileIdx', v === '' ? null : v);
+                        }}
+                        className="workload-preset-select"
+                        aria-label={`Node hardware for profile ${idx + 1}`}
+                      >
+                        <option value="">Inherit from pool ({s.nodeVCPU} vCPU / {s.nodeRamGiB} GiB)</option>
+                        <optgroup label="Recommended (auto)">
+                          <option value="recommended">
+                            {recommended
+                              ? `Recommended \u2192 ${recommended.vmLabel} (${recommended.category}, Mem:CPU=${recommended.ratio})`
+                              : 'Recommended (enter CPU & memory first)'}
+                          </option>
+                        </optgroup>
+                        <optgroup label="Pre-defined VM profiles">
+                          {VM_PROFILES.map((p, i) => (
+                            p.vcpu !== null && (
+                              <option key={i} value={i}>{p.label}</option>
+                            )
+                          ))}
+                        </optgroup>
+                        <optgroup label="Custom">
+                          <option value="custom">Custom \u2014 specify your own vCPU / RAM</option>
+                        </optgroup>
+                      </select>
+                    </div>
+
+                    {/* Recommended preview banner */}
+                    {isRecommended && recommended && (
+                      <div className="node-hw-recommended-banner">
+                        <span className="node-hw-rec-icon">\u2728</span>
+                        <span className="node-hw-rec-text">
+                          Auto-recommended: <strong>{recommended.vmLabel}</strong>
+                          <span className="node-hw-rec-category" data-cat={recommended.categoryShort}> \u00b7 {recommended.category}</span>
+                          <br />
+                          <span className="node-hw-rec-reason">
+                            Mem:CPU ratio = {recommended.ratio}
+                            {recommended.ratio <= 2 && ' (\u2264 2 \u2192 CPU Intensive)'}
+                            {recommended.ratio > 2 && recommended.ratio < 8 && ' (2\u20136 \u2192 General Purpose)'}
+                            {recommended.ratio >= 8 && ' (\u2265 8 \u2192 Memory Intensive)'}
+                          </span>
+                        </span>
+                      </div>
+                    )}
+                    {isRecommended && !recommended && (
+                      <div className="node-hw-recommended-banner node-hw-recommended-warning">
+                        <span className="node-hw-rec-icon">\u26A0</span>
+                        <span className="node-hw-rec-text">
+                          Enter CPU request and memory request below to compute the recommendation.
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Custom vCPU / RAM inputs */}
+                    {isCustom && (
+                      <div className="node-hw-custom-row">
+                        <Field
+                          label="Custom vCPU"
+                          desc="User-defined vCPU count for this pod profile's node hardware."
+                          value={profile.customVCPU}
+                          onChange={v => onUpdateProfile(idx, 'customVCPU', v)}
+                          unit="cores"
+                        />
+                        <Field
+                          label="Custom RAM"
+                          desc="User-defined RAM size for this pod profile's node hardware."
+                          value={profile.customRAM}
+                          onChange={v => onUpdateProfile(idx, 'customRAM', v)}
+                          unit="GiB"
+                        />
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
 
               <div className="field-grid-3" style={{ marginTop: 10 }}>
                 <Field label="Total pods" desc="Total pods to schedule across all nodes in this pool for this profile." value={profile.totalPods} onChange={v => onUpdateProfile(idx, 'totalPods', v)} unit="pods" />
@@ -242,47 +318,96 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
               </div>
               <div className="node-pool-breakdown-subtitle">
                 {r.nodePoolBreakdown.length} node pool{r.nodePoolBreakdown.length !== 1 ? 's' : ''} in {meta.label} · Total: <strong style={{ color: meta.color }}>{r.finalNodes} nodes</strong>
+                {' '}(sum of all node pool groups)
               </div>
             </div>
             <div className="node-pool-breakdown-table">
               <div className="np-row np-header">
                 <span className="np-cell np-hw">Node Hardware</span>
-                <span className="np-cell np-profiles">Pod Profiles</span>
+                <span className="np-cell np-selection">Selection</span>
+                <span className="np-cell np-profiles">Profiles</span>
                 <span className="np-cell np-pods">Pods</span>
-                <span className="np-cell np-density">Pods/Node</span>
                 <span className="np-cell np-nodes">Nodes</span>
-                <span className="np-cell np-resources">Total vCPU / RAM</span>
+                <span className="np-cell np-resources">vCPU / RAM</span>
               </div>
-              {r.nodePoolBreakdown.map((group, gi) => (
-                <div key={gi} className="np-row" style={{ borderLeftColor: meta.color }}>
-                  <span className="np-cell np-hw">
-                    <strong>{group.hardware.label}</strong>
-                    <span className="np-hw-spec">{group.nodeVCPU} vCPU / {group.nodeRamGiB} GiB</span>
-                  </span>
-                  <span className="np-cell np-profiles" title={group.profileNames.join(', ')}>
-                    {group.profileCount} profile{group.profileCount !== 1 ? 's' : ''}
-                  </span>
-                  <span className="np-cell np-pods">{group.totalPods}</span>
-                  <span className="np-cell np-density">{group.podsPerNode}</span>
-                  <span className="np-cell np-nodes" style={{ color: meta.color }}>
-                    <strong>{group.finalNodes}</strong>
-                  </span>
-                  <span className="np-cell np-resources">
-                    {group.totalClusterVCPU} vCPU · {group.totalClusterMemGiB} GiB
-                  </span>
-                </div>
-              ))}
+              {r.nodePoolBreakdown.map((group, gi) => {
+                const src = group.hardware.source || 'inherit';
+                const srcLabel = {
+                  inherit: 'Inherit',
+                  recommended: 'Recommended',
+                  'recommended-fallback': 'Recommended*',
+                  predefined: 'Pre-defined',
+                  custom: 'Custom',
+                }[src] || src;
+                return (
+                  <div key={gi} className="np-row" style={{ borderLeftColor: meta.color }}>
+                    <span className="np-cell np-hw">
+                      <strong>{group.hardware.label}</strong>
+                      <span className="np-hw-spec">{group.nodeVCPU} vCPU / {group.nodeRamGiB} GiB</span>
+                    </span>
+                    <span className="np-cell np-selection">
+                      <span className={`np-src-badge np-src-${src.replace('-', '')}`}>{srcLabel}</span>
+                      {group.hardware.reason && (
+                        <span className="np-selection-reason">{group.hardware.reason}</span>
+                      )}
+                    </span>
+                    <span className="np-cell np-profiles" title={group.profileNames.join(', ')}>
+                      {group.profileCount}
+                    </span>
+                    <span className="np-cell np-pods">{group.totalPods}</span>
+                    <span className="np-cell np-nodes" style={{ color: meta.color }}>
+                      <strong>{group.finalNodes}</strong>
+                    </span>
+                    <span className="np-cell np-resources">
+                      {group.totalClusterVCPU}c · {group.totalClusterMemGiB}G
+                    </span>
+                  </div>
+                );
+              })}
               <div className="np-row np-total" style={{ background: meta.bg + '80', borderLeftColor: meta.color }}>
                 <span className="np-cell np-hw"><strong>POOL TOTAL</strong></span>
+                <span className="np-cell np-selection">—</span>
                 <span className="np-cell np-profiles">—</span>
                 <span className="np-cell np-pods"><strong>{r.totalPods}</strong></span>
-                <span className="np-cell np-density">—</span>
                 <span className="np-cell np-nodes" style={{ color: meta.color }}>
                   <strong>{r.finalNodes}</strong>
                 </span>
                 <span className="np-cell np-resources">
-                  <strong>{r.totalClusterVCPU} vCPU · {r.totalClusterMemGiB} GiB</strong>
+                  <strong>{r.totalClusterVCPU}c · {r.totalClusterMemGiB}G</strong>
                 </span>
+              </div>
+            </div>
+
+            {/* Selection Logic description — explains the breakup and selection reasoning */}
+            <div className="node-pool-selection-logic">
+              <div className="selection-logic-title" style={{ color: meta.color }}>Node Pool Selection Logic</div>
+              <div className="selection-logic-summary">
+                This pool has <strong>{r.nodePoolBreakdown.length} node pool{r.nodePoolBreakdown.length !== 1 ? 's' : ''}</strong>,
+                hosting <strong>{r.totalPods}</strong> pods on a total of <strong style={{ color: meta.color }}>{r.finalNodes} worker nodes</strong>.
+                Each node pool is formed by grouping pod profiles that share the same node hardware configuration.
+              </div>
+              <ul className="selection-logic-list">
+                {r.nodePoolBreakdown.map((group, gi) => (
+                  <li key={gi}>
+                    <strong>Node Pool {gi + 1}</strong> \u2014 <em>{group.hardware.label}</em> ({group.nodeVCPU} vCPU / {group.nodeRamGiB} GiB):
+                    {' '}<strong>{group.finalNodes} nodes</strong> serving{' '}
+                    {group.profileNames.filter(n => n).length > 0
+                      ? <>profile{group.profileNames.length !== 1 ? 's' : ''} <em>{group.profileNames.filter(n => n).join(', ')}</em></>
+                      : <>{group.profileCount} profile{group.profileCount !== 1 ? 's' : ''}</>}.
+                    {' '}<span className="selection-logic-reason">Selection: {group.hardware.reason || 'Pool default'}.</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="selection-logic-formula">
+                <strong>Total worker nodes in {meta.label}</strong> ={' '}
+                {r.nodePoolBreakdown.map((g, i) => (
+                  <span key={i}>
+                    {i > 0 && ' + '}
+                    {g.finalNodes}
+                  </span>
+                ))}
+                {' = '}
+                <strong style={{ color: meta.color }}>{r.finalNodes} nodes</strong>
               </div>
             </div>
           </div>

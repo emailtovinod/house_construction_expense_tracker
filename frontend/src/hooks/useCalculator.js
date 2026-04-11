@@ -127,8 +127,18 @@ export function useCalculator() {
       if (key === 'name' || key === 'cpuUnit') {
         profiles[profileIndex] = { ...profiles[profileIndex], [key]: val };
       } else if (key === 'nodeProfileIdx') {
-        // null = inherit from pool; otherwise integer index into VM_PROFILES
-        profiles[profileIndex] = { ...profiles[profileIndex], nodeProfileIdx: val === null || val === '' ? null : parseInt(val, 10) };
+        // null/'' = inherit from pool
+        // 'recommended' / 'custom' = special string sources
+        // number = VM_PROFILES index
+        let normalized;
+        if (val === null || val === '') normalized = null;
+        else if (val === 'recommended' || val === 'custom') normalized = val;
+        else normalized = parseInt(val, 10);
+        profiles[profileIndex] = { ...profiles[profileIndex], nodeProfileIdx: normalized };
+      } else if (key === 'customVCPU' || key === 'customRAM') {
+        // Custom hardware — allow empty string to persist
+        if (val !== '' && isNaN(parseFloat(val))) return prev;
+        profiles[profileIndex] = { ...profiles[profileIndex], [key]: val === '' ? '' : parseFloat(val) };
       } else {
         // Allow empty string to persist so the field shows blank; only convert for calculations
         if (val !== '' && isNaN(parseFloat(val))) return prev;
@@ -137,7 +147,7 @@ export function useCalculator() {
       return { ...prev, [poolId]: { ...prev[poolId], podProfiles: profiles } };
     });
     // Clear calculated result so user must re-calculate when hardware changes
-    if (key === 'nodeProfileIdx') {
+    if (key === 'nodeProfileIdx' || key === 'customVCPU' || key === 'customRAM') {
       setCalculatedResults(prev => { const next = { ...prev }; delete next[poolId]; return next; });
     }
   }, []);
@@ -149,7 +159,7 @@ export function useCalculator() {
       profiles[profileIndex] = {
         ...profiles[profileIndex],
         totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '',
-        nodeProfileIdx: null,
+        nodeProfileIdx: null, customVCPU: '', customRAM: '',
       };
       return { ...prev, [poolId]: { ...prev[poolId], podProfiles: profiles } };
     });

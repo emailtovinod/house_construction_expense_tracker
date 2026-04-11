@@ -321,15 +321,24 @@ async function generateSizingReport({ state, results }) {
   if (hasAnyBreakdown) {
     if (y > 620) { doc.addPage(); y = 40; }
     y = secHead(doc, 'Node Pool-wise Worker Node Breakdown', y, C.teal);
-    const npCols = [{ w:110 },{ w:140 },{ w:50 },{ w:60 },{ w:55 },{ w:90 }];
-    const npRows = [['Pool', 'Node Hardware', 'Profiles', 'Pods', 'Nodes', 'vCPU / RAM']];
+    const npCols = [{ w:90 },{ w:110 },{ w:70 },{ w:40 },{ w:40 },{ w:40 },{ w:85 }];
+    const npRows = [['Pool', 'Node Hardware', 'Selection', 'Profs', 'Pods', 'Nodes', 'vCPU / RAM']];
+    const srcLabels = {
+      inherit: 'Inherit',
+      recommended: 'Recommended',
+      'recommended-fallback': 'Recommended*',
+      predefined: 'Pre-defined',
+      custom: 'Custom',
+    };
     POOL_ORDER.filter(id => pools[id].enabled).forEach(id => {
       const r = poolResults[id];
       if (!r || !r.nodePoolBreakdown) return;
       r.nodePoolBreakdown.forEach(group => {
+        const source = group.hardware.source || 'inherit';
         npRows.push([
           POOL_META[id].label,
           group.hardware.label,
+          srcLabels[source] || source,
           `${group.profileCount}`,
           `${group.totalPods}`,
           `${group.finalNodes}`,
@@ -338,7 +347,30 @@ async function generateSizingReport({ state, results }) {
       });
     });
     y = table(doc, { x: margin, y, cols: npCols, headerBg: C.teal, rows: npRows });
-    y += 16;
+    y += 6;
+
+    // Selection Logic description block
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(C.muted).text('SELECTION LOGIC', margin, y);
+    y += 12;
+    doc.font('Helvetica').fontSize(7.5).fillColor(C.text);
+    POOL_ORDER.filter(id => pools[id].enabled).forEach(id => {
+      const r = poolResults[id];
+      if (!r || !r.nodePoolBreakdown || r.nodePoolBreakdown.length === 0) return;
+      if (y > 760) { doc.addPage(); y = 40; }
+      doc.font('Helvetica-Bold').fontSize(7.5).fillColor(POOL_META[id].color).text(POOL_META[id].label + ':', margin, y);
+      y += 10;
+      r.nodePoolBreakdown.forEach((group, gi) => {
+        if (y > 760) { doc.addPage(); y = 40; }
+        const line = `  Node Pool ${gi + 1}: ${group.hardware.label} (${group.nodeVCPU}vCPU/${group.nodeRamGiB}GiB) \u2192 ${group.finalNodes} nodes. ${group.hardware.reason || ''}`;
+        doc.font('Helvetica').fontSize(7).fillColor(C.text).text(line, margin + 4, y, { width: contentW - 8 });
+        y += 10;
+      });
+      // Formula: total = sum of all groups
+      const formulaParts = r.nodePoolBreakdown.map(g => g.finalNodes).join(' + ');
+      doc.font('Helvetica-Bold').fontSize(7).fillColor(C.muted).text(`  Total: ${formulaParts} = ${r.finalNodes} nodes`, margin + 4, y);
+      y += 14;
+    });
+    y += 10;
   }
 
   // ── PAGE 4: Recommendations ──────────────────────────────────────────────

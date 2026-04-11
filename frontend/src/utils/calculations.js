@@ -44,7 +44,7 @@ export function formatCPUDisplay(value, unit) {
 }
 
 export function podProfileDefault(name = 'Profile 1') {
-  return { name, totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null };
+  return { name, totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' };
 }
 
 // Node type profiles — sets VM size defaults and describes intended workload class
@@ -163,7 +163,7 @@ export function poolDefaults(poolId) {
   };
   const overrides = {
     system: {
-      podProfiles: [{ name: 'System pods', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null }],
+      podProfiles: [{ name: 'System pods', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
       vmProfileIdx: 1, nodeVCPU: 4, nodeRamGiB: 16, rootDiskGiB: 100,
       kubeResCPUm: calcKubeReservedCPUm(4),
       kubeResMemMiB: calcKubeReservedMemMiB(16),
@@ -171,29 +171,29 @@ export function poolDefaults(poolId) {
       failTolPct: 0, surgePct: 0, minNodes: 3, maxNodes: 3,
     },
     general: {
-      podProfiles: [{ name: 'General workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null }],
+      podProfiles: [{ name: 'General workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
     },
     cpuIntensive: {
-      podProfiles: [{ name: 'CPU workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null }],
+      podProfiles: [{ name: 'CPU workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
       vmProfileIdx: 6, nodeVCPU: 32, nodeRamGiB: 64, rootDiskGiB: 200,
       kubeResCPUm: calcKubeReservedCPUm(32),
       kubeResMemMiB: calcKubeReservedMemMiB(64),
       sysResCPUm: 1000, maxPodsNode: 50, minNodes: 2, maxNodes: 15,
     },
     memoryIntensive: {
-      podProfiles: [{ name: 'Memory workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null }],
+      podProfiles: [{ name: 'Memory workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
       vmProfileIdx: 5, nodeVCPU: 16, nodeRamGiB: 128, rootDiskGiB: 200,
       kubeResCPUm: calcKubeReservedCPUm(16),
       kubeResMemMiB: calcKubeReservedMemMiB(128),
       maxPodsNode: 30, minNodes: 2, maxNodes: 10,
     },
     ioIntensive: {
-      podProfiles: [{ name: 'I/O workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null }],
+      podProfiles: [{ name: 'I/O workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
       vmProfileIdx: 2, nodeVCPU: 8, nodeRamGiB: 32, rootDiskGiB: 500,
       surgePct: 0, minNodes: 3, maxNodes: 9,
     },
     batch: {
-      podProfiles: [{ name: 'Batch jobs', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null }],
+      podProfiles: [{ name: 'Batch jobs', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
       failTolPct: 50, surgePct: 10, minNodes: 0, maxNodes: 30,
     },
   };
@@ -201,39 +201,137 @@ export function poolDefaults(poolId) {
 }
 
 /**
- * Resolve the effective node hardware (vCPU, RAM, label) for a pod profile.
- * Returns the pool's node config when the profile has no override.
+ * Compute the recommended node hardware for a pod profile based on the
+ * Memory-to-CPU ratio of its workload requirements.
+ *   ratio ≤ 2   → CPU Intensive  → Compute profile (32 vCPU / 64 GiB)
+ *   2 < ratio < 8 → General      → Medium profile  (8 vCPU  / 32 GiB)
+ *   ratio ≥ 8   → Memory Intensive → HiMem profile (16 vCPU / 128 GiB)
+ * Returns null when the profile does not have enough data to classify.
+ */
+export function computeRecommendedHardware(profile) {
+  const cpuM = normalizeCPUToMillicores(profile.podCPUm, profile.cpuUnit || 'm');
+  const memMiB = parseFloat(profile.podMemReq) || 0;
+  if (!cpuM || !memMiB) return null;
+
+  const memGiB = memMiB / 1024;
+  const cpuCores = cpuM / 1000;
+  const ratio = memGiB / cpuCores;
+
+  let vmProfileIdx, category, categoryShort;
+  if (ratio <= 2) {
+    vmProfileIdx = 6; // Compute — 32 vCPU / 64 GiB
+    category = 'CPU Intensive';
+    categoryShort = 'CPU';
+  } else if (ratio >= 8) {
+    vmProfileIdx = 5; // HiMem — 16 vCPU / 128 GiB
+    category = 'Memory Intensive';
+    categoryShort = 'Memory';
+  } else {
+    vmProfileIdx = 2; // Medium — 8 vCPU / 32 GiB
+    category = 'General Purpose';
+    categoryShort = 'General';
+  }
+
+  const vm = VM_PROFILES[vmProfileIdx];
+  return {
+    vmProfileIdx,
+    vmLabel: vm.label,
+    nodeVCPU: vm.vcpu,
+    nodeRamGiB: vm.ramGiB,
+    ratio: +ratio.toFixed(2),
+    category,
+    categoryShort,
+  };
+}
+
+/**
+ * Resolve the effective node hardware (vCPU, RAM, label, source) for a
+ * pod profile. The source can be 'inherit', 'recommended', 'predefined',
+ * or 'custom'. Each source produces a hardware object that the calculation
+ * uses to build the Node Pool.
  */
 function resolveNodeHardware(profile, poolState) {
   const idx = profile.nodeProfileIdx;
-  if (idx === null || idx === undefined || idx === '' || idx === 0) {
-    // Inherit from pool (idx 0 is 'Custom', also means inherit)
+
+  // Recommended (auto-compute from Mem:CPU ratio)
+  if (idx === 'recommended') {
+    const rec = computeRecommendedHardware(profile);
+    if (rec) {
+      return {
+        key: `rec-${rec.nodeVCPU}-${rec.nodeRamGiB}`,
+        nodeVCPU: rec.nodeVCPU,
+        nodeRamGiB: rec.nodeRamGiB,
+        label: `${rec.vmLabel}`,
+        source: 'recommended',
+        reason: `Mem:CPU ratio = ${rec.ratio} \u2192 ${rec.category}`,
+        category: rec.category,
+        categoryShort: rec.categoryShort,
+        ratio: rec.ratio,
+        isPoolDefault: false,
+      };
+    }
+    // Fall through to pool default if insufficient data
     return {
       key: `pool-${poolState.nodeVCPU}-${poolState.nodeRamGiB}`,
       nodeVCPU: poolState.nodeVCPU,
       nodeRamGiB: poolState.nodeRamGiB,
       label: `Pool default (${poolState.nodeVCPU} vCPU / ${poolState.nodeRamGiB} GiB)`,
-      profileIdx: null,
+      source: 'recommended-fallback',
+      reason: 'Insufficient pod data to compute recommendation \u2014 using pool default',
       isPoolDefault: true,
     };
   }
-  const vm = VM_PROFILES[idx];
+
+  // Custom (user-specified vCPU / RAM)
+  if (idx === 'custom') {
+    const vcpu = parseFloat(profile.customVCPU) || poolState.nodeVCPU;
+    const ram = parseFloat(profile.customRAM) || poolState.nodeRamGiB;
+    return {
+      key: `custom-${vcpu}-${ram}`,
+      nodeVCPU: vcpu,
+      nodeRamGiB: ram,
+      label: `Custom (${vcpu} vCPU / ${ram} GiB)`,
+      source: 'custom',
+      reason: `User-defined: ${vcpu} vCPU / ${ram} GiB RAM`,
+      isPoolDefault: false,
+    };
+  }
+
+  // Inherit from pool (null, undefined, or empty)
+  if (idx === null || idx === undefined || idx === '') {
+    return {
+      key: `pool-${poolState.nodeVCPU}-${poolState.nodeRamGiB}`,
+      nodeVCPU: poolState.nodeVCPU,
+      nodeRamGiB: poolState.nodeRamGiB,
+      label: `Pool default (${poolState.nodeVCPU} vCPU / ${poolState.nodeRamGiB} GiB)`,
+      source: 'inherit',
+      reason: 'Inherits the pool-level node hardware configuration',
+      isPoolDefault: true,
+    };
+  }
+
+  // Pre-defined VM profile (numeric index)
+  const numIdx = typeof idx === 'number' ? idx : parseInt(idx, 10);
+  const vm = VM_PROFILES[numIdx];
   if (!vm || vm.vcpu === null) {
     return {
       key: `pool-${poolState.nodeVCPU}-${poolState.nodeRamGiB}`,
       nodeVCPU: poolState.nodeVCPU,
       nodeRamGiB: poolState.nodeRamGiB,
       label: `Pool default (${poolState.nodeVCPU} vCPU / ${poolState.nodeRamGiB} GiB)`,
-      profileIdx: null,
+      source: 'inherit',
+      reason: 'Inherits the pool-level node hardware configuration',
       isPoolDefault: true,
     };
   }
   return {
-    key: `vm-${idx}-${vm.vcpu}-${vm.ramGiB}`,
+    key: `vm-${numIdx}-${vm.vcpu}-${vm.ramGiB}`,
     nodeVCPU: vm.vcpu,
     nodeRamGiB: vm.ramGiB,
     label: vm.label,
-    profileIdx: idx,
+    source: 'predefined',
+    reason: `Pre-defined profile: ${vm.label}`,
+    profileIdx: numIdx,
     isPoolDefault: false,
   };
 }
