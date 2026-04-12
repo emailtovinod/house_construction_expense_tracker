@@ -116,6 +116,7 @@ export default function SummaryPanel({ activePool, pools, poolResults, clusterAg
   const activeR = poolResults[activePool];
   const activeS = pools[activePool];
   const qosColors = { Guaranteed: '#0F6E56', Burstable: '#854F0B', BestEffort: '#991b1b' };
+  const hasAnyResults = Object.keys(poolResults).length > 0;
 
   // Flash animation when a new calculation completes
   const prevResultsRef = useRef(poolResults);
@@ -194,16 +195,16 @@ export default function SummaryPanel({ activePool, pools, poolResults, clusterAg
             <span className="pool-row-scale" style={{ color: '#185FA5' }}>Fixed</span>
           </div>
           <div className="pool-row-nums">
-            <span className="pool-num">{cp.replicas}<span className="pool-num-unit">n</span></span>
-            <span className="pool-num">{cp.replicas * cp.vcpu}<span className="pool-num-unit">c</span></span>
-            <span className="pool-num">{cp.replicas * cp.ramGiB}<span className="pool-num-unit">G</span></span>
+            <span className="pool-num">{hasAnyResults ? cp.replicas : '—'}<span className="pool-num-unit">n</span></span>
+            <span className="pool-num">{hasAnyResults ? cp.replicas * cp.vcpu : '—'}<span className="pool-num-unit">c</span></span>
+            <span className="pool-num">{hasAnyResults ? cp.replicas * cp.ramGiB : '—'}<span className="pool-num-unit">G</span></span>
           </div>
         </div>
         <div className="pool-totals-row">
           <span style={{ flex: 1, fontSize: 11, fontWeight: 700 }}>CLUSTER TOTAL</span>
-          <span className="pool-num pool-total">{clusterAgg.grandTotalNodes}<span className="pool-num-unit">n</span></span>
-          <span className="pool-num pool-total">{clusterAgg.grandTotalVCPU}<span className="pool-num-unit">c</span></span>
-          <span className="pool-num pool-total">{clusterAgg.grandTotalMemGiB}<span className="pool-num-unit">G</span></span>
+          <span className="pool-num pool-total">{hasAnyResults ? clusterAgg.grandTotalNodes : '—'}<span className="pool-num-unit">n</span></span>
+          <span className="pool-num pool-total">{hasAnyResults ? clusterAgg.grandTotalVCPU : '—'}<span className="pool-num-unit">c</span></span>
+          <span className="pool-num pool-total">{hasAnyResults ? clusterAgg.grandTotalMemGiB : '—'}<span className="pool-num-unit">G</span></span>
         </div>
       </div>
 

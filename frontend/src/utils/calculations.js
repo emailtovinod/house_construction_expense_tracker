@@ -503,12 +503,19 @@ export function aggregateCluster(pools, poolResults, cp) {
     totalPodsCPUm  += r.podAggrCPUm;
     totalPodsMemGiB += r.podAggrMemGiB;
   });
+  // Only include CP contribution in grand totals when at least one pool
+  // has been calculated.  Before any calculation (or after Reset All)
+  // the cluster summary should show a clean-slate 0 / 0 / 0 / 0.
+  const hasResults = Object.keys(poolResults).length > 0;
+  const cpNodes  = hasResults ? cp.replicas              : 0;
+  const cpVCPU   = hasResults ? cp.replicas * cp.vcpu    : 0;
+  const cpMemGiB = hasResults ? cp.replicas * cp.ramGiB  : 0;
   return {
     workerNodes, workerVCPU, workerMemGiB,
-    cpNodes: cp.replicas, cpVCPU: cp.replicas * cp.vcpu, cpMemGiB: cp.replicas * cp.ramGiB,
-    grandTotalNodes: workerNodes + cp.replicas,
-    grandTotalVCPU:  workerVCPU  + cp.replicas * cp.vcpu,
-    grandTotalMemGiB:workerMemGiB + cp.replicas * cp.ramGiB,
+    cpNodes, cpVCPU, cpMemGiB,
+    grandTotalNodes:  workerNodes  + cpNodes,
+    grandTotalVCPU:   workerVCPU   + cpVCPU,
+    grandTotalMemGiB: workerMemGiB + cpMemGiB,
     totalPods, totalPodsCPUm,
     totalPodsMemGiB: +totalPodsMemGiB.toFixed(1),
   };
