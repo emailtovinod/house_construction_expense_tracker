@@ -76,6 +76,7 @@ export default function App() {
 
   const calculatedPoolCount = Object.keys(poolResults).length;
   const enabledPoolCount = Object.values(pools).filter(p => p.enabled).length;
+  const hasAnyResults = calculatedPoolCount > 0;
 
   return (
     <div className="app">
@@ -127,10 +128,10 @@ export default function App() {
 
           {/* Cluster-wide quick stats in header */}
           <div className="header-stats" role="status" aria-label="Cluster summary statistics">
-            <div className="hstat"><span className="hstat-val">{clusterAgg.grandTotalNodes}</span><span className="hstat-lbl">nodes</span></div>
-            <div className="hstat"><span className="hstat-val">{clusterAgg.grandTotalVCPU}</span><span className="hstat-lbl">vCPU</span></div>
-            <div className="hstat"><span className="hstat-val">{clusterAgg.grandTotalMemGiB}</span><span className="hstat-lbl">GiB RAM</span></div>
-            <div className="hstat"><span className="hstat-val">{clusterAgg.totalPods}</span><span className="hstat-lbl">pods</span></div>
+            <div className="hstat"><span className="hstat-val">{hasAnyResults ? clusterAgg.grandTotalNodes : '—'}</span><span className="hstat-lbl">nodes</span></div>
+            <div className="hstat"><span className="hstat-val">{hasAnyResults ? clusterAgg.grandTotalVCPU : '—'}</span><span className="hstat-lbl">vCPU</span></div>
+            <div className="hstat"><span className="hstat-val">{hasAnyResults ? clusterAgg.grandTotalMemGiB : '—'}</span><span className="hstat-lbl">GiB RAM</span></div>
+            <div className="hstat"><span className="hstat-val">{hasAnyResults ? clusterAgg.totalPods : '—'}</span><span className="hstat-lbl">pods</span></div>
           </div>
 
           <button className="theme-toggle-btn" onClick={() => setDarkMode(d => !d)}

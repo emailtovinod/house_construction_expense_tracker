@@ -155,23 +155,23 @@ export default function SummaryPanel({ activePool, pools, poolResults, clusterAg
       <div className="metrics-grid">
         <div className="metric-card">
           <div className="metric-label">Total nodes</div>
-          <div className="metric-value large" style={{ color: '#185FA5' }}>{clusterAgg.grandTotalNodes}</div>
-          <div className="metric-unit">{clusterAgg.workerNodes} worker + {clusterAgg.cpNodes} CP</div>
+          <div className="metric-value large" style={{ color: '#185FA5' }}>{hasAnyResults ? clusterAgg.grandTotalNodes : '—'}</div>
+          <div className="metric-unit">{hasAnyResults ? `${clusterAgg.workerNodes} worker + ${clusterAgg.cpNodes} CP` : '\u00a0'}</div>
         </div>
         <div className="metric-card">
           <div className="metric-label">Total vCPU</div>
-          <div className="metric-value large">{clusterAgg.grandTotalVCPU}</div>
-          <div className="metric-unit">{clusterAgg.workerVCPU}W + {clusterAgg.cpVCPU}CP</div>
+          <div className="metric-value large">{hasAnyResults ? clusterAgg.grandTotalVCPU : '—'}</div>
+          <div className="metric-unit">{hasAnyResults ? `${clusterAgg.workerVCPU}W + ${clusterAgg.cpVCPU}CP` : '\u00a0'}</div>
         </div>
         <div className="metric-card">
           <div className="metric-label">Total memory</div>
-          <div className="metric-value">{clusterAgg.grandTotalMemGiB}</div>
-          <div className="metric-unit">GiB cluster-wide</div>
+          <div className="metric-value">{hasAnyResults ? clusterAgg.grandTotalMemGiB : '—'}</div>
+          <div className="metric-unit">{hasAnyResults ? 'GiB cluster-wide' : '\u00a0'}</div>
         </div>
         <div className="metric-card">
           <div className="metric-label">Total pods</div>
-          <div className="metric-value" style={{ color: '#0F6E56' }}>{clusterAgg.totalPods}</div>
-          <div className="metric-unit">across all pools</div>
+          <div className="metric-value" style={{ color: '#0F6E56' }}>{hasAnyResults ? clusterAgg.totalPods : '—'}</div>
+          <div className="metric-unit">{hasAnyResults ? 'across all pools' : '\u00a0'}</div>
         </div>
       </div>
 
