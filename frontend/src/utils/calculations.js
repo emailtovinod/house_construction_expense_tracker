@@ -366,7 +366,7 @@ function calculateGroup(groupProfiles, hardware, poolState) {
   const podsByCPU = weightedAvgCPUm > 0 ? Math.floor(allocCPUm / weightedAvgCPUm) : s.maxPodsNode;
   const podsByMem = weightedAvgMemReq > 0 ? Math.floor(allocMemMiB / weightedAvgMemReq) : s.maxPodsNode;
   const effectiveMaxPods = Math.max(1, s.maxPodsNode - s.dsCount);
-  const podsPerNode = effectiveMaxPods;
+  const podsPerNode = Math.max(1, Math.min(effectiveMaxPods, podsByCPU, podsByMem));
   const resourceUnderCapacity = (weightedAvgCPUm > 0 || weightedAvgMemReq > 0) &&
     (podsByCPU < effectiveMaxPods || podsByMem < effectiveMaxPods);
   const baseNodes = totalPods > 0 ? Math.ceil(totalPods / podsPerNode) : 0;
