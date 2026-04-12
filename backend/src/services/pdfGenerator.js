@@ -392,8 +392,18 @@ async function generateSizingReport({ state, results }) {
     const p = pools[id], r = poolResults[id];
     if (r.isOverReserved)
       allRecs.push({ type:'danger',  text:`[${POOL_META[id].label}] Reservations exceed node capacity. Increase VM size or reduce reserved values.` });
-    if (r.isLowDensity)
+    if (r.isPodExceedsNode && !r.isOverReserved) {
+      const nodeVCPU = r.exceedingGroupNodeVCPU ?? p.nodeVCPU;
+      const nodeRamGiB = r.exceedingGroupNodeRamGiB ?? p.nodeRamGiB;
+      const allocCPUm = r.exceedingGroupAllocCPUm ?? r.allocCPUm;
+      const allocMemMiB = r.exceedingGroupAllocMemMiB ?? r.allocMemMiB;
+      const suggestion = r.suggestedVmLabel
+        ? `Choose a node with at least ${r.suggestedVmVCPU} vCPU / ${r.suggestedVmRamGiB} GiB RAM, e.g. '${r.suggestedVmLabel}'.`
+        : 'No standard VM profile can accommodate this pod; use a custom node size.';
+      allRecs.push({ type:'danger', text:`[${POOL_META[id].label}] Pod profile '${r.exceedingProfileName}' requests ${r.exceedingProfileCPUm}m CPU / ${r.exceedingProfileMemMiB} MiB memory, but nodes (${nodeVCPU} vCPU / ${nodeRamGiB} GiB) only have ${allocCPUm}m / ${allocMemMiB} MiB allocatable. ${suggestion}` });
+    } else if (r.isLowDensity) {
       allRecs.push({ type:'warning', text:`[${POOL_META[id].label}] Low pod density (${r.podsPerNode}/node). Consider a larger VM or smaller pod requests.` });
+    }
     if (r.bindingConstraint === 'CPU' && p.nodeVCPU < 16 && id !== 'system')
       allRecs.push({ type:'info',    text:`[${POOL_META[id].label}] CPU-bound. Consider compute-optimised VM template or cpu-intensive pool.` });
     if (r.bindingConstraint === 'Memory' && p.nodeRamGiB < 64 && id !== 'system')
