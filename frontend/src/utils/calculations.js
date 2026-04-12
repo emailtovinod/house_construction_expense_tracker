@@ -19,9 +19,72 @@ export function calcKubeReservedMemMiB(ramGiB) {
 }
 
 export function calcKubeReservedCPUm(vcpu) {
-  let r = Math.min(vcpu, 1) * 60;
-  if (vcpu > 1) r += (vcpu - 1) * 10;
+  const m = vcpu * 1000;
+  let r = Math.min(m, 1000) * 0.06;
+  if (m > 1000) r += Math.min(m - 1000, 1000) * 0.01;
+  if (m > 2000) r += Math.min(m - 2000, 2000) * 0.005;
+  if (m > 4000) r += (m - 4000) * 0.0025;
   return Math.round(r);
+}
+
+/**
+ * Calculate the number of nodes required in a node pool.
+ *
+ * @param {Object} params
+ * @param {number} params.instance_cpu      - Total node capacity in milliCPU
+ * @param {number} params.instance_memory   - Total node capacity in MiB
+ * @param {number} params.total_workload_cpu - Sum of all pod CPU requests in milliCPU
+ * @param {number} params.total_workload_memory - Sum of all pod memory requests in MiB
+ * @param {Object} params.daemonset_overhead - { cpu: milliCPU, memory: MiB } per node
+ * @param {number} params.failure_tolerance - Integer: 0=N, 1=N+1, 2=N+2
+ * @returns {Object} - Detailed breakdown of the calculation
+ *
+ * Sample verification (4 vCPU / 16 GiB node):
+ *   CPU reserved: min(4000,1000)*0.06 + min(3000,1000)*0.01 + min(2000,2000)*0.005 = 60+10+10 = 80m
+ *   Mem reserved: (4096*0.25) + (4096*0.20) + (8192*0.10) = 1024 + 819 + 819 = 2662 MiB
+ *   With 5 DS × 100m/150MiB and 10000m/40960MiB workload:
+ *     allocCPU = 4000-80-500 = 3420m, allocMem = 16384-2662-100-750 = 12872 MiB
+ *     nodes_cpu = ceil(10000/3420) = 3, nodes_mem = ceil(40960/12872) = 4
+ *     base (N) = max(3,4) = 4, total (N+1) = 4+1 = 5 nodes
+ */
+export function calculateNodePoolNodes({ instance_cpu, instance_memory, total_workload_cpu, total_workload_memory, daemonset_overhead, failure_tolerance }) {
+  const reserved_cpu = calcKubeReservedCPUm(instance_cpu / 1000);
+  const reserved_memory = calcKubeReservedMemMiB(instance_memory / 1024);
+
+  const eviction_threshold = 100; // MiB
+  const ds_cpu = daemonset_overhead?.cpu || 0;
+  const ds_memory = daemonset_overhead?.memory || 0;
+
+  const allocatable_cpu = instance_cpu - reserved_cpu - ds_cpu;
+  const allocatable_memory = instance_memory - reserved_memory - eviction_threshold - ds_memory;
+
+  if (allocatable_cpu <= 0 || allocatable_memory <= 0) {
+    return {
+      error: 'Node allocatable capacity is zero or negative. Reservations + overhead exceed node capacity.',
+      reserved_cpu, reserved_memory, eviction_threshold,
+      ds_cpu, ds_memory,
+      allocatable_cpu, allocatable_memory,
+      nodes_needed_cpu: Infinity, nodes_needed_memory: Infinity,
+      base_nodes: Infinity, total_nodes: Infinity,
+      binding_constraint: 'OverReserved',
+    };
+  }
+
+  const nodes_needed_cpu = total_workload_cpu > 0 ? Math.ceil(total_workload_cpu / allocatable_cpu) : 0;
+  const nodes_needed_memory = total_workload_memory > 0 ? Math.ceil(total_workload_memory / allocatable_memory) : 0;
+  const base_nodes = Math.max(nodes_needed_cpu, nodes_needed_memory);
+  const total_nodes = base_nodes + (failure_tolerance || 0);
+  const binding_constraint = nodes_needed_cpu >= nodes_needed_memory ? 'CPU' : 'Memory';
+
+  return {
+    reserved_cpu, reserved_memory, eviction_threshold,
+    ds_cpu, ds_memory,
+    allocatable_cpu, allocatable_memory,
+    nodes_needed_cpu, nodes_needed_memory,
+    base_nodes, total_nodes,
+    binding_constraint,
+    failure_tolerance: failure_tolerance || 0,
+  };
 }
 
 export function getQoS(podCPUm, podMemReq, podMemLim) {
@@ -158,7 +221,7 @@ export function poolDefaults(poolId) {
     sysResCPUm: 500, sysResMemMiB: 512, sysResEphGiB: 1,
     evictMemMiB: 100, evictDiskPct: 10,
     dsCount: 5, dsAvgCPUm: 100, dsAvgMemMiB: 150,
-    azCount: 1, failTolPct: 33, surgePct: 25,
+    azCount: 1, failureTolerance: 1, surgePct: 25,
     minNodes: 0, maxNodes: 20,
   };
   const overrides = {
@@ -168,7 +231,7 @@ export function poolDefaults(poolId) {
       kubeResCPUm: calcKubeReservedCPUm(4),
       kubeResMemMiB: calcKubeReservedMemMiB(16),
       dsCount: 6, dsAvgCPUm: 120, dsAvgMemMiB: 180,
-      failTolPct: 0, surgePct: 0, minNodes: 3, maxNodes: 3,
+      failureTolerance: 0, surgePct: 0, minNodes: 3, maxNodes: 3,
     },
     general: {
       podProfiles: [{ name: 'General workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
@@ -194,7 +257,7 @@ export function poolDefaults(poolId) {
     },
     batch: {
       podProfiles: [{ name: 'Batch jobs', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
-      failTolPct: 50, surgePct: 10, minNodes: 0, maxNodes: 30,
+      failureTolerance: 2, surgePct: 10, minNodes: 0, maxNodes: 30,
     },
   };
   return { ...base, ...(overrides[poolId] || {}) };
@@ -369,11 +432,29 @@ function calculateGroup(groupProfiles, hardware, poolState) {
   const podsPerNode = Math.max(1, Math.min(effectiveMaxPods, podsByCPU, podsByMem));
   const resourceUnderCapacity = (weightedAvgCPUm > 0 || weightedAvgMemReq > 0) &&
     (podsByCPU < effectiveMaxPods || podsByMem < effectiveMaxPods);
-  const baseNodes = totalPods > 0 ? Math.ceil(totalPods / podsPerNode) : 0;
+
+  // Demand-based node count: driven by total workload CPU and memory demand
+  const nodes_needed_cpu = totalCPUReq > 0 && allocCPUm > 0 ? Math.ceil(totalCPUReq / allocCPUm) : 0;
+  const nodes_needed_memory = totalMemReq > 0 && allocMemMiB > 0 ? Math.ceil(totalMemReq / allocMemMiB) : 0;
+  const baseNodes = Math.max(nodes_needed_cpu, nodes_needed_memory);
+  const failureTolerance = s.failureTolerance || 0;
   const az = Math.max(1, s.azCount);
-  const haNodes = baseNodes * (1 + s.failTolPct / 100) * (1 + s.surgePct / 100);
+  const haNodes = (baseNodes + failureTolerance) * (1 + s.surgePct / 100);
   const rawFinal = Math.ceil(haNodes / az) * az;
   const finalNodes = Math.max(rawFinal, s.minNodes || 0);
+
+  // Derived pods-per-node (display metric)
+  const podsPerNodeFinal = totalPods > 0 && finalNodes > 0 ? Math.ceil(totalPods / finalNodes) : podsPerNode;
+
+  // Edge case: single pod larger than node allocatable
+  const edgeCaseWarning = groupProfiles.find(p => {
+    const cpuM = normalizeCPUToMillicores(p.podCPUm, p.cpuUnit || 'm');
+    const memMiB = parseFloat(p.podMemReq) || 0;
+    return (cpuM > 0 && cpuM > allocCPUm) || (memMiB > 0 && memMiB > allocMemMiB);
+  })?.name || null;
+
+  // Binding constraint: which dimension drives the node count
+  const demandBindingConstraint = nodes_needed_cpu >= nodes_needed_memory ? 'CPU' : 'Memory';
 
   return {
     hardware,
@@ -382,11 +463,12 @@ function calculateGroup(groupProfiles, hardware, poolState) {
     totalNodeCPUm, totalNodeMemMiB,
     dsTotalCPUm, dsTotalMemMiB,
     allocCPUm, allocMemMiB,
-    podsByCPU, podsByMem, effectiveMaxPods, podsPerNode,
+    podsByCPU, podsByMem, effectiveMaxPods, podsPerNode: podsPerNodeFinal,
     resourceUnderCapacity,
-    bindingConstraint: resourceUnderCapacity
-      ? (podsByCPU <= podsByMem ? 'CPU' : 'Memory')
-      : 'MaxPods',
+    nodes_needed_cpu, nodes_needed_memory,
+    failureTolerance,
+    edgeCaseWarning,
+    bindingConstraint: demandBindingConstraint,
     baseNodes, finalNodes, totalPods,
     totalClusterVCPU: finalNodes * nodeVCPU,
     totalClusterMemGiB: finalNodes * nodeRamGiB,
@@ -395,7 +477,7 @@ function calculateGroup(groupProfiles, hardware, poolState) {
     profileCount: groupProfiles.length,
     profileNames: groupProfiles.map(p => p.name),
     isOverReserved: allocCPUm < 0 || allocMemMiB < 0,
-    isLowDensity: podsPerNode < 5 && !(allocCPUm < 0 || allocMemMiB < 0) && totalPods > 0,
+    isLowDensity: podsPerNodeFinal < 5 && !(allocCPUm < 0 || allocMemMiB < 0) && totalPods > 0,
   };
 }
 
@@ -463,6 +545,10 @@ export function calculate(s) {
     bindingConstraint: primary.bindingConstraint,
     resourceUnderCapacity: primary.resourceUnderCapacity,
     baseNodes: primary.baseNodes,
+    nodes_needed_cpu: primary.nodes_needed_cpu,
+    nodes_needed_memory: primary.nodes_needed_memory,
+    failureTolerance: primary.failureTolerance,
+    edgeCaseWarning: primary.edgeCaseWarning,
 
     // Pool-level aggregate (sum across all node pool groups)
     finalNodes: poolTotalNodes,

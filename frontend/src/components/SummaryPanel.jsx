@@ -254,8 +254,8 @@ export default function SummaryPanel({ activePool, pools, poolResults, clusterAg
           <div className="breakdown-title">Active pool — per-node metrics</div>
           <div className="agg-grid">
             {[
-              ['Pods / node', activeR.podsPerNode, activeR.bindingConstraint + '-bound'],
-              ['Required nodes', activeR.finalNodes, 'incl. HA + surge'],
+              ['Binding constraint', activeR.bindingConstraint, activeR.bindingConstraint === 'CPU' ? 'CPU-bound' : 'Memory-bound'],
+              ['Required nodes', activeR.finalNodes, `N+${activeR.failureTolerance ?? 1} + surge`],
               ['Pod CPU total', `${activeR.podAggrCPUm}m`, 'requested'],
               ['Pod mem total', `${activeR.podAggrMemGiB} GiB`, 'requested'],
             ].map(([l, v, u]) => (
