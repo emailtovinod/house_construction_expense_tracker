@@ -253,19 +253,41 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
 
               {/* Pool recommendation based on Mem:CPU ratio */}
               {suggestion && (
-                <div className={`pool-suggestion-banner ${isCorrectPool ? 'pool-suggestion-match' : 'pool-suggestion-mismatch'}`}>
-                  <span className="pool-suggestion-icon">{isCorrectPool ? '✓' : '→'}</span>
-                  <span className="pool-suggestion-text">
-                    Mem:CPU ratio = <strong>{suggestion.ratio}</strong>
-                    {isCorrectPool
-                      ? ` — matches ${POOL_META[poolId].label} classification`
-                      : ` — recommended pool: `}
-                  </span>
-                  {!isCorrectPool && (
-                    <span className="pool-suggestion-pool" style={{ color: POOL_META[suggestion.pool].color }}>
-                      {POOL_META[suggestion.pool].label}
+                <div className={`pool-suggestion-banner ${isCorrectPool ? 'pool-suggestion-match' : 'pool-suggestion-mismatch'}`}
+                     role="status"
+                     aria-label={isCorrectPool ? 'Workload matches current pool classification' : 'Workload may be better suited for a different pool'}>
+                  <div className="pool-suggestion-icon-wrap">
+                    <span className={`pool-suggestion-icon ${isCorrectPool ? 'match' : 'mismatch'}`}>
+                      {isCorrectPool ? '✓' : '⚠'}
                     </span>
-                  )}
+                  </div>
+                  <div className="pool-suggestion-body">
+                    <div className="pool-suggestion-headline">
+                      {isCorrectPool ? 'Classification Match' : 'Pool Mismatch Detected'}
+                    </div>
+                    <div className="pool-suggestion-text">
+                      Memory-to-CPU ratio = <strong className="pool-suggestion-ratio">{suggestion.ratio}</strong> GiB/vCPU
+                      {isCorrectPool
+                        ? <> — correctly placed in <strong>{POOL_META[poolId].label}</strong> ({suggestion.label})</>
+                        : <> — this workload profile is classified as </>}
+                    </div>
+                    {!isCorrectPool && (
+                      <div className="pool-suggestion-action">
+                        <span className="pool-suggestion-arrow" aria-hidden="true">→</span>
+                        <span>Recommended pool: </span>
+                        <span className="pool-suggestion-pool" style={{ color: POOL_META[suggestion.pool].color }}>
+                          {POOL_META[suggestion.pool].label}
+                        </span>
+                        <span className="pool-suggestion-class-badge" style={{
+                          background: POOL_META[suggestion.pool].color + '15',
+                          color: POOL_META[suggestion.pool].color,
+                          border: `1px solid ${POOL_META[suggestion.pool].color}40`
+                        }}>
+                          {suggestion.label}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
