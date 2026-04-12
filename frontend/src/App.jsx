@@ -189,8 +189,9 @@ export default function App() {
             onApplyWorkloadPreset={(idx, preset) => applyWorkloadPreset(activePool, idx, preset)}
           />
 
-          {/* Control Plane */}
+          {/* Control Plane — keyed by resetKey so environment / reset changes force remount */}
           <ControlPlane
+            key={`cp-${resetKey}`}
             cp={cp}
             setCpField={setCpField}
             setCpNum={setCpNum}

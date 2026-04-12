@@ -42,8 +42,8 @@ export default function ControlPlane({ cp, setCpField, setCpNum, open, onToggle,
         </div>
       </div>
 
-      {/* Auto-suggestion banner */}
-      {suggestsDiff && (
+      {/* Auto-suggestion banner — only shown after at least one pool is calculated */}
+      {suggestsDiff && workerNodes > 0 && (
         <div className="cp-suggestion">
           <span className="cp-suggestion-icon">→</span>
           <span>Based on <strong>{workerNodes} worker nodes</strong>, suggested: <strong>{suggested.replicas} replicas · {suggested.vcpu} vCPU · {suggested.ramGiB} GiB RAM · {suggested.etcdDiskGiB} GiB etcd</strong></span>
