@@ -101,6 +101,7 @@ export function useCalculator() {
     setClusterMeta(CLUSTER_DEFAULTS);
     setKubeEdited({});
     setCalculatedResults({});
+    setActivePool('general');
     setResetKey(k => k + 1);
   }, []);
 
@@ -238,7 +239,6 @@ export function useCalculator() {
 
   // ── Environment change handler — updates CP replicas, HA & topology ─────
   const applyEnvironment = useCallback((env) => {
-    setClusterMeta(prev => ({ ...prev, environment: env }));
     const presets = {
       Production:  { replicas: 3, azCount: 1, failTolPct: 33, surgePct: 25 },
       Staging:     { replicas: 3, azCount: 1, failTolPct: 0,  surgePct: 10 },
@@ -247,22 +247,30 @@ export function useCalculator() {
     };
     const p = presets[env] || presets.Production;
 
-    // Update CP replicas
+    // 1. Update environment metadata
+    setClusterMeta(prev => ({ ...prev, environment: env }));
+
+    // 2. Update CP replicas to match environment
     setCp(prev => ({ ...prev, replicas: p.replicas }));
 
-    // Update HA & topology for all enabled pools
+    // 3. Update HA & topology for ALL pools (azCount=1 for all environments by default)
     setPools(prev => {
-      const next = { ...prev };
+      const next = {};
       POOL_ORDER.forEach(id => {
-        // Skip system pool (fixed 3 nodes, no HA multiplier)
-        if (id === 'system') return;
-        next[id] = { ...next[id], azCount: p.azCount, failTolPct: p.failTolPct, surgePct: p.surgePct };
+        // System pool keeps its own fixed HA (0% fail, 0% surge, minNodes=3)
+        // but still gets azCount updated
+        if (id === 'system') {
+          next[id] = { ...prev[id], azCount: p.azCount };
+        } else {
+          next[id] = { ...prev[id], azCount: p.azCount, failTolPct: p.failTolPct, surgePct: p.surgePct };
+        }
       });
       return next;
     });
 
-    // Clear calculated results since HA parameters changed
+    // 4. Clear calculated results and force UI refresh
     setCalculatedResults({});
+    setResetKey(k => k + 1);
   }, []);
 
   return {
