@@ -240,10 +240,10 @@ export function useCalculator() {
   // ── Environment change handler — updates CP replicas, HA & topology ─────
   const applyEnvironment = useCallback((env) => {
     const presets = {
-      Production:  { replicas: 3, azCount: 1, failTolPct: 33, surgePct: 25 },
-      Staging:     { replicas: 3, azCount: 1, failTolPct: 0,  surgePct: 10 },
-      Development: { replicas: 1, azCount: 1, failTolPct: 0,  surgePct: 0  },
-      DR:          { replicas: 3, azCount: 1, failTolPct: 33, surgePct: 0  },
+      Production:  { replicas: 3, azCount: 1, failureTolerance: 1, surgePct: 25 },
+      Staging:     { replicas: 3, azCount: 1, failureTolerance: 0, surgePct: 10 },
+      Development: { replicas: 1, azCount: 1, failureTolerance: 0, surgePct: 0  },
+      DR:          { replicas: 3, azCount: 1, failureTolerance: 1, surgePct: 0  },
     };
     const p = presets[env] || presets.Production;
 
@@ -262,7 +262,7 @@ export function useCalculator() {
         if (id === 'system') {
           next[id] = { ...prev[id], azCount: p.azCount };
         } else {
-          next[id] = { ...prev[id], azCount: p.azCount, failTolPct: p.failTolPct, surgePct: p.surgePct };
+          next[id] = { ...prev[id], azCount: p.azCount, failureTolerance: p.failureTolerance, surgePct: p.surgePct };
         }
       });
       return next;

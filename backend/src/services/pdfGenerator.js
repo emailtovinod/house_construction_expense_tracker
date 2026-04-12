@@ -222,7 +222,7 @@ async function generateSizingReport({ state, results }) {
       ['Node memory', p.nodeRamGiB, 'GiB', 'Total VM RAM'],
       ['Root disk', p.rootDiskGiB, 'GiB', 'OS + kubelet + logs VMDK'],
       ['Separate imagefs', p.imagefsOk ? 'Yes' : 'No', '—', 'Dedicated VMDK for /var/lib/containerd'],
-      ['kube-reserved CPU', p.kubeResCPUm, 'm', 'GKE formula: 6% first vCPU + 1% each additional'],
+      ['kube-reserved CPU', p.kubeResCPUm, 'm', 'GKE 4-tier: 6% ≤1000m, 1% 1001-2000m, 0.5% 2001-4000m, 0.25% >4000m'],
       ['kube-reserved memory', p.kubeResMemMiB, 'MiB', 'GKE tiered: 25%/20%/10%/6%/2% by RAM tier'],
       ['system-reserved CPU', p.sysResCPUm, 'm', 'OS kernel, sshd, journald'],
       ['system-reserved memory', p.sysResMemMiB, 'MiB', 'OS baseline — Ubuntu 512 MiB, RHEL 768 MiB'],
@@ -233,7 +233,7 @@ async function generateSizingReport({ state, results }) {
       ['Allocatable CPU', Math.max(r.allocCPUm,0), 'm', 'Available for pod scheduling after all reservations'],
       ['Allocatable memory', fix(Math.max(r.allocMemMiB,0)/1024), 'GiB', 'Available for pod scheduling after all reservations'],
       ['Availability zones', p.azCount, 'zones', 'Node count rounded up to AZ multiple'],
-      ['Failure tolerance', p.failTolPct, '%', 'Nodes that can fail without disruption'],
+      ['Failure tolerance', `N+${p.failureTolerance || 0}`, '—', 'Extra nodes beyond base demand for fault tolerance'],
       ['Surge capacity', p.surgePct, '%', 'Rolling upgrade headroom'],
       ['Min / max nodes', `${p.minNodes} / ${p.maxNodes}`, 'nodes', 'Autoscaler bounds'],
       ['Required nodes', r.finalNodes, 'nodes', 'After HA multipliers and AZ rounding'],
@@ -293,21 +293,22 @@ async function generateSizingReport({ state, results }) {
 
   // Node count derivation per pool
   y = secHead(doc, 'Node count derivation per pool', y, C.red);
-  const derivCols = [{ w:120 },{ w:40 },{ w:55 },{ w:55 },{ w:55 },{ w:40 },{ w:55 },{ w:95 }];
+  const derivCols = [{ w:100 },{ w:55 },{ w:55 },{ w:55 },{ w:55 },{ w:40 },{ w:55 },{ w:100 }];
   y = table(doc, { x: margin, y, cols: derivCols, headerBg: C.red, rows: [
-    ['Pool','Pods','Pods/node','Base nodes','HA×Surge×','AZ n','Final nodes','Formula'],
+    ['Pool','CPU nodes','Mem nodes','Base (N)','N+X+Surge','AZ n','Final nodes','Formula'],
     ...POOL_ORDER.filter(id => pools[id].enabled).map(id => {
       const p = pools[id], r = poolResults[id];
-      const ha = fix(r.baseNodes * (1+p.failTolPct/100) * (1+p.surgePct/100), 0);
+      const ft = p.failureTolerance || 0;
+      const afterFt = fix((r.baseNodes + ft) * (1 + p.surgePct / 100), 1);
       return [
         POOL_META[id].short,
-        r.totalPods,
-        r.podsPerNode,
+        r.nodes_needed_cpu !== undefined ? r.nodes_needed_cpu : '—',
+        r.nodes_needed_memory !== undefined ? r.nodes_needed_memory : '—',
         r.baseNodes,
-        ha,
+        afterFt,
         p.azCount,
         r.finalNodes,
-        `min(${p.minNodes},max(${p.maxNodes}))`,
+        `(N+${ft})×(1+${p.surgePct}%) min(${p.minNodes})`,
       ];
     }),
   ]});

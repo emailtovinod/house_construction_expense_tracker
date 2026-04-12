@@ -291,14 +291,14 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
         {/* Pod density indicator — only shown after calculation */}
         {hasResult ? (
           <div className="binding-row">
-            <span className="binding-label">Pod density:</span>
-            <span className="binding-chip maxpods">
-              {r.podsPerNode} pods/node (from Max pods field)
+            <span className="binding-label">Binding constraint:</span>
+            <span className={`binding-chip ${r.bindingConstraint?.toLowerCase()}`}>
+              {r.bindingConstraint}
             </span>
             <span className="binding-detail">
-              effective max pods: {r.effectiveMaxPods} ({s.maxPodsNode} − {s.dsCount} DS) · resource capacity check → pods by CPU: {r.podsByCPU} · pods by memory: {r.podsByMem}
-              {r.resourceUnderCapacity && (
-                <span style={{ color: '#854F0B', fontWeight: 600 }}> · ⚠ resources limit density to {Math.min(r.podsByCPU, r.podsByMem)}</span>
+              nodes by CPU: {r.nodes_needed_cpu ?? '—'} · nodes by memory: {r.nodes_needed_memory ?? '—'} · base N: {r.baseNodes}
+              {r.edgeCaseWarning && (
+                <span style={{ color: '#854F0B', fontWeight: 600 }}> · ⚠ Pod "{r.edgeCaseWarning}" requests exceed node allocatable capacity</span>
               )}
             </span>
           </div>
@@ -548,16 +548,35 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
         accent={meta.color} open={open.ha} onToggle={() => tog('ha')}>
         <div className="field-grid-3">
           <Field label="Availability zones" desc="vSphere clusters/DCs. Node count rounds up to AZ multiple for even distribution. Production minimum: 3." value={s.azCount} onChange={v => onNum('azCount', v)} unit="zones" min={1} />
-          <Field label="Failure tolerance" desc="% of nodes that can fail without disruption. 33% = N+1 in 3-zone cluster. Multiplied onto base node count." value={s.failTolPct} onChange={v => onNum('failTolPct', v)} unit="%" min={0} />
+          <div className="field-wrap">
+            <div className="field-label-row">
+              <span className="field-label">Failure tolerance</span>
+              <span className="info-icon" title="Number of additional nodes beyond base demand for fault tolerance. N = no extra nodes, N+1 = one spare, N+2 = two spares.">?</span>
+            </div>
+            <select
+              value={s.failureTolerance !== undefined ? s.failureTolerance : 1}
+              onChange={e => onNum('failureTolerance', e.target.value)}
+              className="profile-select"
+              aria-label="Failure tolerance"
+            >
+              <option value={0}>N — No additional nodes</option>
+              <option value={1}>N+1 — One additional node for failover</option>
+              <option value={2}>N+2 — Two additional nodes for failover</option>
+            </select>
+            <span className="field-hint">
+              Base (N) = max(⌈workload_cpu/alloc_cpu⌉, ⌈workload_mem/alloc_mem⌉). Total = N + {s.failureTolerance !== undefined ? s.failureTolerance : 1}.
+            </span>
+          </div>
           <Field label="Surge capacity" desc="Rolling upgrade headroom. Allows draining nodes without pod disruption. GKE/EKS default: 25%. Applied as final multiplier." value={s.surgePct} onChange={v => onNum('surgePct', v)} unit="%" min={0} />
         </div>
         {hasResult && (
           <div className="derivation-box" style={{ marginTop: 12 }}>
             <div className="derivation-box-title" style={{ color: meta.color }}>Node count derivation — {meta.label}</div>
             <code style={{ color: meta.color + 'cc' }}>
-              base = ⌈{totalPods} pods ÷ {r.podsPerNode} pods/node⌉ = {r.baseNodes} nodes{'\n'}
-              + failure tolerance ({s.failTolPct}%) + surge ({s.surgePct}%){'\n'}
-              = {Math.ceil(r.baseNodes * (1 + s.failTolPct/100) * (1 + s.surgePct/100))} nodes → min({s.minNodes}) applied{'\n'}
+              base (N) = max(⌈{r.podAggrCPUm}m÷{Math.max(r.allocCPUm,0)}m⌉, ⌈{(r.podAggrMemGiB*1024).toFixed(0)}MiB÷{Math.max(r.allocMemMiB,0)}MiB⌉){'\n'}
+              = max({r.nodes_needed_cpu ?? '—'} cpu-nodes, {r.nodes_needed_memory ?? '—'} mem-nodes) = {r.baseNodes} nodes{'\n'}
+              + failure tolerance (N+{s.failureTolerance !== undefined ? s.failureTolerance : 1}) + surge ({s.surgePct}%){'\n'}
+              = {Math.ceil((r.baseNodes + (s.failureTolerance !== undefined ? s.failureTolerance : 1)) * (1 + s.surgePct/100))} nodes → min({s.minNodes}) applied{'\n'}
               rounded to {s.azCount}-zone multiple → <strong>{r.finalNodes} nodes</strong>
             </code>
           </div>
