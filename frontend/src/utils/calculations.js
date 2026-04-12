@@ -158,7 +158,7 @@ export function poolDefaults(poolId) {
     sysResCPUm: 500, sysResMemMiB: 512, sysResEphGiB: 1,
     evictMemMiB: 100, evictDiskPct: 10,
     dsCount: 5, dsAvgCPUm: 100, dsAvgMemMiB: 150,
-    azCount: 3, failTolPct: 33, surgePct: 25,
+    azCount: 1, failTolPct: 33, surgePct: 25,
     minNodes: 0, maxNodes: 20,
   };
   const overrides = {

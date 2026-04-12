@@ -30,6 +30,9 @@ export function useCalculator() {
   const [cp, setCp]                   = useState(CP_DEFAULTS);
   const [activePool, setActivePool]   = useState('general');
 
+  // Incremented on reset to force PoolConfig to remount (clears uncontrolled inputs)
+  const [resetKey, setResetKey] = useState(0);
+
   // Track which pool fields have been manually edited (to prevent formula re-override)
   const [kubeEdited, setKubeEdited] = useState({}); // { poolId: { cpu: bool, mem: bool } }
 
@@ -89,6 +92,7 @@ export function useCalculator() {
     setPools(prev => ({ ...prev, [poolId]: poolDefaults(poolId) }));
     setKubeEdited(prev => ({ ...prev, [poolId]: { cpu: false, mem: false } }));
     setCalculatedResults(prev => { const next = { ...prev }; delete next[poolId]; return next; });
+    setResetKey(k => k + 1);
   }, []);
 
   const resetAll = useCallback(() => {
@@ -97,6 +101,7 @@ export function useCalculator() {
     setClusterMeta(CLUSTER_DEFAULTS);
     setKubeEdited({});
     setCalculatedResults({});
+    setResetKey(k => k + 1);
   }, []);
 
   // ── Pod profile management ──────────────────────────────────────────────────
@@ -231,14 +236,43 @@ export function useCalculator() {
   // ── Suggest control plane size when worker count changes significantly ──────
   const suggestedCp = cpSuggested(clusterAgg.workerNodes);
 
+  // ── Environment change handler — updates CP replicas, HA & topology ─────
+  const applyEnvironment = useCallback((env) => {
+    setClusterMeta(prev => ({ ...prev, environment: env }));
+    const presets = {
+      Production:  { replicas: 3, azCount: 1, failTolPct: 33, surgePct: 25 },
+      Staging:     { replicas: 3, azCount: 1, failTolPct: 0,  surgePct: 10 },
+      Development: { replicas: 1, azCount: 1, failTolPct: 0,  surgePct: 0  },
+      DR:          { replicas: 3, azCount: 1, failTolPct: 33, surgePct: 0  },
+    };
+    const p = presets[env] || presets.Production;
+
+    // Update CP replicas
+    setCp(prev => ({ ...prev, replicas: p.replicas }));
+
+    // Update HA & topology for all enabled pools
+    setPools(prev => {
+      const next = { ...prev };
+      POOL_ORDER.forEach(id => {
+        // Skip system pool (fixed 3 nodes, no HA multiplier)
+        if (id === 'system') return;
+        next[id] = { ...next[id], azCount: p.azCount, failTolPct: p.failTolPct, surgePct: p.surgePct };
+      });
+      return next;
+    });
+
+    // Clear calculated results since HA parameters changed
+    setCalculatedResults({});
+  }, []);
+
   return {
     clusterMeta, setClusterMeta,
     pools, setPoolField, setPoolNum, togglePool, applyVmProfile, applyNodeType, resetPool, resetAll,
     addPodProfile, removePodProfile, updatePodProfile, resetPodProfile, applyWorkloadPreset,
-    calculatePool,
+    calculatePool, applyEnvironment,
     cp, setCpField, setCpNum,
     activePool, setActivePool,
     poolResults, clusterAgg, suggestedCp,
-    setKubeEdited,
+    setKubeEdited, resetKey,
   };
 }

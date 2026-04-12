@@ -25,11 +25,11 @@ export default function App() {
     clusterMeta, setClusterMeta,
     pools, setPoolField, setPoolNum, togglePool, applyVmProfile, applyNodeType, resetPool, resetAll,
     addPodProfile, removePodProfile, updatePodProfile, resetPodProfile, applyWorkloadPreset,
-    calculatePool,
+    calculatePool, applyEnvironment,
     cp, setCpField, setCpNum,
     activePool, setActivePool,
     poolResults, clusterAgg, suggestedCp,
-    setKubeEdited,
+    setKubeEdited, resetKey,
   } = useCalculator();
 
   const [cpOpen, setCpOpen] = useState(true);
@@ -113,7 +113,7 @@ export default function App() {
           <div className="meta-field">
             <label htmlFor="environment">Environment</label>
             <select id="environment" value={clusterMeta.environment}
-              onChange={e => setClusterMeta(p => ({ ...p, environment: e.target.value }))}
+              onChange={e => applyEnvironment(e.target.value)}
               className="meta-select" aria-label="Environment">
               {['Production','Staging','Development','DR'].map(e => <option key={e}>{e}</option>)}
             </select>
@@ -171,7 +171,7 @@ export default function App() {
 
           {/* Active Pool Configuration */}
           <PoolConfig
-            key={activePool}
+            key={`${activePool}-${resetKey}`}
             poolId={activePool}
             s={pools[activePool]}
             r={poolResults[activePool]}
