@@ -461,9 +461,6 @@ function calculateGroup(groupProfiles, hardware, poolState) {
   const exceedingProfileMemMiB = isPodExceedsNode
     ? (parseFloat(_exceedingProfile.podMemReq) || 0)
     : 0;
-  const minRequiredCPUm = exceedingProfileCPUm;
-  const minRequiredMemMiB = exceedingProfileMemMiB;
-
   // Binding constraint: which dimension drives the node count
   const demandBindingConstraint = nodes_needed_cpu >= nodes_needed_memory ? 'CPU' : 'Memory';
 
@@ -483,8 +480,8 @@ function calculateGroup(groupProfiles, hardware, poolState) {
     exceedingProfileName,
     exceedingProfileCPUm,
     exceedingProfileMemMiB,
-    minRequiredCPUm,
-    minRequiredMemMiB,
+    minRequiredCPUm: exceedingProfileCPUm,
+    minRequiredMemMiB: exceedingProfileMemMiB,
     bindingConstraint: demandBindingConstraint,
     baseNodes, finalNodes, totalPods,
     totalClusterVCPU: finalNodes * nodeVCPU,
@@ -555,7 +552,8 @@ export function calculate(s) {
   if (exceedingGroup) {
     const dsTotalCPUm = s.dsCount * s.dsAvgCPUm;
     const dsTotalMemMiB = s.dsCount * s.dsAvgMemMiB;
-    const suggestedVm = VM_PROFILES.filter(vm => vm.vcpu !== null).find(vm => {
+    const suggestedVm = VM_PROFILES.find(vm => {
+      if (vm.vcpu === null) return false;
       const vmAllocCPUm = vm.vcpu * 1000 - calcKubeReservedCPUm(vm.vcpu) - s.sysResCPUm - dsTotalCPUm;
       const vmAllocMemMiB = vm.ramGiB * 1024 - calcKubeReservedMemMiB(vm.ramGiB) - s.sysResMemMiB - s.evictMemMiB - dsTotalMemMiB;
       return vmAllocCPUm >= exceedingGroup.minRequiredCPUm && vmAllocMemMiB >= exceedingGroup.minRequiredMemMiB;
@@ -673,7 +671,7 @@ export function generateRecommendations(poolId, s, r) {
       ? `Choose a node with at least ${r.suggestedVmVCPU} vCPU / ${r.suggestedVmRamGiB} GiB RAM, e.g. '${r.suggestedVmLabel}'.`
       : 'No standard VM profile can accommodate this pod; use a custom node size.';
     recs.push({ type: 'danger', text: `Pod profile '${r.exceedingProfileName}' requests ${r.exceedingProfileCPUm}m CPU / ${r.exceedingProfileMemMiB} MiB memory, but ${meta.label} nodes (${nodeVCPU} vCPU / ${nodeRamGiB} GiB) only have ${allocCPUm}m / ${allocMemMiB} MiB allocatable. ${suggestion}` });
-  } else if (!r.isPodExceedsNode) {
+  } else {
     if (r.isLowDensity)
       recs.push({ type: 'warning', text: `Low pod density (${r.podsPerNode}/node) on ${meta.label}. Consider a larger VM or reducing pod resource requests.` });
     if (r.resourceUnderCapacity) {

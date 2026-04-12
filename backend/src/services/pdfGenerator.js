@@ -401,7 +401,7 @@ async function generateSizingReport({ state, results }) {
         ? `Choose a node with at least ${r.suggestedVmVCPU} vCPU / ${r.suggestedVmRamGiB} GiB RAM, e.g. '${r.suggestedVmLabel}'.`
         : 'No standard VM profile can accommodate this pod; use a custom node size.';
       allRecs.push({ type:'danger', text:`[${POOL_META[id].label}] Pod profile '${r.exceedingProfileName}' requests ${r.exceedingProfileCPUm}m CPU / ${r.exceedingProfileMemMiB} MiB memory, but nodes (${nodeVCPU} vCPU / ${nodeRamGiB} GiB) only have ${allocCPUm}m / ${allocMemMiB} MiB allocatable. ${suggestion}` });
-    } else if (!r.isPodExceedsNode && r.isLowDensity) {
+    } else if (r.isLowDensity) {
       allRecs.push({ type:'warning', text:`[${POOL_META[id].label}] Low pod density (${r.podsPerNode}/node). Consider a larger VM or smaller pod requests.` });
     }
     if (r.bindingConstraint === 'CPU' && p.nodeVCPU < 16 && id !== 'system')
