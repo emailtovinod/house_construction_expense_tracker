@@ -447,11 +447,22 @@ function calculateGroup(groupProfiles, hardware, poolState) {
   const podsPerNodeFinal = totalPods > 0 && finalNodes > 0 ? Math.ceil(totalPods / finalNodes) : podsPerNode;
 
   // Edge case: single pod larger than node allocatable
-  const edgeCaseWarning = groupProfiles.find(p => {
+  const _exceedingProfile = groupProfiles.find(p => {
     const cpuM = normalizeCPUToMillicores(p.podCPUm, p.cpuUnit || 'm');
     const memMiB = parseFloat(p.podMemReq) || 0;
     return (cpuM > 0 && cpuM > allocCPUm) || (memMiB > 0 && memMiB > allocMemMiB);
-  })?.name || null;
+  }) || null;
+  const edgeCaseWarning = _exceedingProfile?.name || null;
+  const isPodExceedsNode = _exceedingProfile !== null;
+  const exceedingProfileName = _exceedingProfile?.name || null;
+  const exceedingProfileCPUm = isPodExceedsNode
+    ? normalizeCPUToMillicores(_exceedingProfile.podCPUm, _exceedingProfile.cpuUnit || 'm')
+    : 0;
+  const exceedingProfileMemMiB = isPodExceedsNode
+    ? (parseFloat(_exceedingProfile.podMemReq) || 0)
+    : 0;
+  const minRequiredCPUm = exceedingProfileCPUm;
+  const minRequiredMemMiB = exceedingProfileMemMiB;
 
   // Binding constraint: which dimension drives the node count
   const demandBindingConstraint = nodes_needed_cpu >= nodes_needed_memory ? 'CPU' : 'Memory';
@@ -464,10 +475,16 @@ function calculateGroup(groupProfiles, hardware, poolState) {
     dsTotalCPUm, dsTotalMemMiB,
     allocCPUm, allocMemMiB,
     podsByCPU, podsByMem, effectiveMaxPods, podsPerNode: podsPerNodeFinal,
-    resourceUnderCapacity,
+    resourceUnderCapacity: !isPodExceedsNode && resourceUnderCapacity,
     nodes_needed_cpu, nodes_needed_memory,
     failureTolerance,
     edgeCaseWarning,
+    isPodExceedsNode,
+    exceedingProfileName,
+    exceedingProfileCPUm,
+    exceedingProfileMemMiB,
+    minRequiredCPUm,
+    minRequiredMemMiB,
     bindingConstraint: demandBindingConstraint,
     baseNodes, finalNodes, totalPods,
     totalClusterVCPU: finalNodes * nodeVCPU,
@@ -477,7 +494,7 @@ function calculateGroup(groupProfiles, hardware, poolState) {
     profileCount: groupProfiles.length,
     profileNames: groupProfiles.map(p => p.name),
     isOverReserved: allocCPUm < 0 || allocMemMiB < 0,
-    isLowDensity: podsPerNodeFinal < 5 && !(allocCPUm < 0 || allocMemMiB < 0) && totalPods > 0,
+    isLowDensity: !isPodExceedsNode && podsPerNodeFinal < 5 && !(allocCPUm < 0 || allocMemMiB < 0) && totalPods > 0,
   };
 }
 
@@ -530,6 +547,26 @@ export function calculate(s) {
   // surface the values from the FIRST (primary) group
   const primary = nodePoolBreakdown[0] || {};
 
+  // Find the first group where a pod exceeds the node's allocatable capacity
+  const exceedingGroup = nodePoolBreakdown.find(g => g.isPodExceedsNode) || null;
+
+  // Find the smallest VM profile that can accommodate the exceeding pod
+  let suggestedVmLabel = null, suggestedVmVCPU = null, suggestedVmRamGiB = null;
+  if (exceedingGroup) {
+    const dsTotalCPUm = s.dsCount * s.dsAvgCPUm;
+    const dsTotalMemMiB = s.dsCount * s.dsAvgMemMiB;
+    const suggestedVm = VM_PROFILES.filter(vm => vm.vcpu !== null).find(vm => {
+      const vmAllocCPUm = vm.vcpu * 1000 - calcKubeReservedCPUm(vm.vcpu) - s.sysResCPUm - dsTotalCPUm;
+      const vmAllocMemMiB = vm.ramGiB * 1024 - calcKubeReservedMemMiB(vm.ramGiB) - s.sysResMemMiB - s.evictMemMiB - dsTotalMemMiB;
+      return vmAllocCPUm >= exceedingGroup.minRequiredCPUm && vmAllocMemMiB >= exceedingGroup.minRequiredMemMiB;
+    }) || null;
+    if (suggestedVm) {
+      suggestedVmLabel = suggestedVm.label;
+      suggestedVmVCPU = suggestedVm.vcpu;
+      suggestedVmRamGiB = suggestedVm.ramGiB;
+    }
+  }
+
   return {
     // Legacy single-group fields (backward compatible display)
     totalNodeCPUm: primary.totalNodeCPUm,
@@ -560,6 +597,21 @@ export function calculate(s) {
     qos,
     isOverReserved: nodePoolBreakdown.some(g => g.isOverReserved),
     isLowDensity: nodePoolBreakdown.some(g => g.isLowDensity),
+
+    // Pod-exceeds-node detection
+    isPodExceedsNode: nodePoolBreakdown.some(g => g.isPodExceedsNode),
+    exceedingProfileName: exceedingGroup?.exceedingProfileName || null,
+    exceedingProfileCPUm: exceedingGroup?.exceedingProfileCPUm || 0,
+    exceedingProfileMemMiB: exceedingGroup?.exceedingProfileMemMiB || 0,
+    minRequiredCPUm: exceedingGroup?.minRequiredCPUm || 0,
+    minRequiredMemMiB: exceedingGroup?.minRequiredMemMiB || 0,
+    exceedingGroupNodeVCPU: exceedingGroup?.nodeVCPU ?? null,
+    exceedingGroupNodeRamGiB: exceedingGroup?.nodeRamGiB ?? null,
+    exceedingGroupAllocCPUm: exceedingGroup?.allocCPUm ?? null,
+    exceedingGroupAllocMemMiB: exceedingGroup?.allocMemMiB ?? null,
+    suggestedVmLabel,
+    suggestedVmVCPU,
+    suggestedVmRamGiB,
 
     // New: per-node-pool breakdown
     nodePoolBreakdown,
@@ -612,11 +664,22 @@ export function generateRecommendations(poolId, s, r) {
   const recs = [];
   if (r.isOverReserved)
     recs.push({ type: 'danger',  text: `Reservations exceed node capacity on ${meta.label}. Increase VM size or reduce reserved values.` });
-  if (r.isLowDensity)
-    recs.push({ type: 'warning', text: `Low pod density (${r.podsPerNode}/node) on ${meta.label}. Consider a larger VM or reducing pod resource requests.` });
-  if (r.resourceUnderCapacity) {
-    const resourceMin = Math.min(r.podsByCPU, r.podsByMem);
-    recs.push({ type: 'warning', text: `${meta.label}: Max pods/node is set to ${s.maxPodsNode} but resources only support ${resourceMin} pods/node. Either lower Max pods/node or increase VM size.` });
+  if (r.isPodExceedsNode && !r.isOverReserved) {
+    const nodeVCPU = r.exceedingGroupNodeVCPU ?? s.nodeVCPU;
+    const nodeRamGiB = r.exceedingGroupNodeRamGiB ?? s.nodeRamGiB;
+    const allocCPUm = r.exceedingGroupAllocCPUm ?? r.allocCPUm;
+    const allocMemMiB = r.exceedingGroupAllocMemMiB ?? r.allocMemMiB;
+    const suggestion = r.suggestedVmLabel
+      ? `Choose a node with at least ${r.suggestedVmVCPU} vCPU / ${r.suggestedVmRamGiB} GiB RAM, e.g. '${r.suggestedVmLabel}'.`
+      : 'No standard VM profile can accommodate this pod; use a custom node size.';
+    recs.push({ type: 'danger', text: `Pod profile '${r.exceedingProfileName}' requests ${r.exceedingProfileCPUm}m CPU / ${r.exceedingProfileMemMiB} MiB memory, but ${meta.label} nodes (${nodeVCPU} vCPU / ${nodeRamGiB} GiB) only have ${allocCPUm}m / ${allocMemMiB} MiB allocatable. ${suggestion}` });
+  } else if (!r.isPodExceedsNode) {
+    if (r.isLowDensity)
+      recs.push({ type: 'warning', text: `Low pod density (${r.podsPerNode}/node) on ${meta.label}. Consider a larger VM or reducing pod resource requests.` });
+    if (r.resourceUnderCapacity) {
+      const resourceMin = Math.min(r.podsByCPU, r.podsByMem);
+      recs.push({ type: 'warning', text: `${meta.label}: Max pods/node is set to ${s.maxPodsNode} but resources only support ${resourceMin} pods/node. Either lower Max pods/node or increase VM size.` });
+    }
   }
   if (r.bindingConstraint === 'CPU' && s.nodeVCPU < 16 && poolId !== 'system')
     recs.push({ type: 'info',    text: `${meta.label} is CPU-bound. Consider the cpu-intensive pool or a compute-optimised VM template.` });
