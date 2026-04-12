@@ -16,11 +16,29 @@ export default function PoolTabs({ pools, activePool, onSelect, onToggle, poolRe
     <div className="pool-tabs-wrap">
       <div className="pool-tabs-header">
         <div className="pool-tabs-label">Node Pools</div>
-        <div className="pool-tabs-ratio-legend">
-          <span className="ratio-legend-title">Classification:</span>
-          <span className="ratio-legend-chip ratio-chip-cpu">Mem:CPU \u22642 \u2192 CPU</span>
-          <span className="ratio-legend-chip ratio-chip-general">2\u20136 \u2192 General</span>
-          <span className="ratio-legend-chip ratio-chip-memory">\u22658 \u2192 Memory</span>
+        <div className="pool-tabs-ratio-legend" role="note" aria-label="Node classification by memory-to-CPU ratio">
+          <span className="ratio-legend-title" title="Workloads are classified into node pools based on their Memory-to-CPU ratio (GiB per vCPU). This determines optimal VM sizing and resource allocation.">
+            <span className="ratio-legend-title-icon" aria-hidden="true">📊</span>
+            Classification
+            <span className="ratio-legend-info-icon">?</span>
+          </span>
+          <div className="ratio-legend-chips">
+            <span className="ratio-legend-chip ratio-chip-cpu" title="Memory:CPU ratio ≤ 2 — workloads that are compute-heavy (e.g. video encoding, ML inference, compression)">
+              <span className="ratio-chip-icon" aria-hidden="true">⚡</span>
+              <span className="ratio-chip-label">CPU Intensive</span>
+              <span className="ratio-chip-range">Mem:CPU ≤ 2</span>
+            </span>
+            <span className="ratio-legend-chip ratio-chip-general" title="Memory:CPU ratio between 2 and 8 — balanced workloads (e.g. web APIs, microservices)">
+              <span className="ratio-chip-icon" aria-hidden="true">■</span>
+              <span className="ratio-chip-label">General Purpose</span>
+              <span className="ratio-chip-range">2 &lt; Mem:CPU &lt; 8</span>
+            </span>
+            <span className="ratio-legend-chip ratio-chip-memory" title="Memory:CPU ratio ≥ 8 — memory-heavy workloads (e.g. in-memory caches, large JVM heaps)">
+              <span className="ratio-chip-icon" aria-hidden="true">⬡</span>
+              <span className="ratio-chip-label">Memory Intensive</span>
+              <span className="ratio-chip-range">Mem:CPU ≥ 8</span>
+            </span>
+          </div>
         </div>
       </div>
 
