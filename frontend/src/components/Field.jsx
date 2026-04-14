@@ -102,6 +102,55 @@ export function CpuField({ label, desc, value, onChange, cpuUnit, onUnitChange }
   );
 }
 
+export function MemoryField({ label, desc, value, onChange, memUnit, onUnitChange }) {
+  const mib = memUnit === 'GiB' ? ((parseFloat(value) || 0) * 1024) : (parseFloat(value) || 0);
+  const gib = memUnit === 'MiB' ? ((parseFloat(value) || 0) / 1024) : (parseFloat(value) || 0);
+  const conversionHint = value !== '' && !isNaN(parseFloat(value))
+    ? (memUnit === 'MiB'
+        ? `= ${gib % 1 === 0 ? gib.toFixed(0) : gib.toFixed(2)} GiB`
+        : `= ${mib % 1 === 0 ? mib.toFixed(0) : mib.toFixed(1)} MiB`)
+    : null;
+
+  return (
+    <div className="field-wrap">
+      <div className="field-label-row">
+        <span className="field-label">{label}</span>
+        {desc && (
+          <Tooltip text={desc}>
+            <span className="info-icon">?</span>
+          </Tooltip>
+        )}
+      </div>
+      <div className="field-input-row">
+        <input
+          type="number"
+          value={value}
+          min={0}
+          step={memUnit === 'GiB' ? 0.1 : 1}
+          onChange={e => onChange && onChange(e.target.value)}
+          className="field-input"
+          placeholder={memUnit === 'GiB' ? 'e.g. 1' : 'e.g. 512'}
+        />
+        <div className="cpu-unit-toggle">
+          <button
+            className={`cpu-unit-btn${memUnit === 'MiB' ? ' active' : ''}`}
+            onClick={() => onUnitChange('MiB')}
+            title="Mebibytes (e.g. 256, 512, 1024)"
+          >MiB</button>
+          <button
+            className={`cpu-unit-btn${memUnit === 'GiB' ? ' active' : ''}`}
+            onClick={() => onUnitChange('GiB')}
+            title="Gibibytes (e.g. 0.5, 1, 2)"
+          >GiB</button>
+        </div>
+      </div>
+      {conversionHint && (
+        <span className="field-conversion-hint">{conversionHint}</span>
+      )}
+    </div>
+  );
+}
+
 export function ToggleField({ label, desc, value, onChange }) {
   return (
     <div className="field-wrap">

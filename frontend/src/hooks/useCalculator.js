@@ -130,7 +130,7 @@ export function useCalculator() {
   const updatePodProfile = useCallback((poolId, profileIndex, key, val) => {
     setPools(prev => {
       const profiles = [...(prev[poolId].podProfiles || [])];
-      if (key === 'name' || key === 'cpuUnit') {
+      if (key === 'name' || key === 'cpuUnit' || key === 'memUnit') {
         profiles[profileIndex] = { ...profiles[profileIndex], [key]: val };
       } else if (key === 'nodeProfileIdx') {
         // null/'' = inherit from pool
@@ -164,7 +164,7 @@ export function useCalculator() {
       const profiles = [...(prev[poolId].podProfiles || [])];
       profiles[profileIndex] = {
         ...profiles[profileIndex],
-        totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '',
+        totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', memUnit: 'MiB', podMemLim: '', podEphGiB: '',
         nodeProfileIdx: null, customVCPU: '', customRAM: '',
       };
       return { ...prev, [poolId]: { ...prev[poolId], podProfiles: profiles } };
@@ -187,6 +187,7 @@ export function useCalculator() {
           podCPUm: preset.podCPUm,
           cpuUnit: preset.cpuUnit,
           podMemReq: preset.podMemReq,
+          memUnit: preset.memUnit || 'MiB',
           podMemLim: preset.podMemLim,  // memory limit = memory request by default
           podEphGiB: preset.podEphGiB,
         };

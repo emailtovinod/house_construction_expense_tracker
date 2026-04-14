@@ -99,6 +99,12 @@ export function normalizeCPUToMillicores(value, unit) {
   return unit === 'cores' ? v * 1000 : v;
 }
 
+/** Normalize a memory value to MiB based on its unit */
+export function normalizeMemoryToMiB(value, unit) {
+  const v = parseFloat(value) || 0;
+  return unit === 'GiB' ? v * 1024 : v;
+}
+
 /** Format a CPU value for display: show both representations */
 export function formatCPUDisplay(value, unit) {
   const v = parseFloat(value) || 0;
@@ -107,7 +113,7 @@ export function formatCPUDisplay(value, unit) {
 }
 
 export function podProfileDefault(name = 'Profile 1') {
-  return { name, totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' };
+  return { name, totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', memUnit: 'MiB', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' };
 }
 
 // Node type profiles — sets VM size defaults and describes intended workload class
@@ -193,21 +199,21 @@ export function classifyByMemCpuRatio(memMiB, cpuMillicores) {
 
 /** Workload presets for pod profiles — selectable from a dropdown */
 export const WORKLOAD_PRESETS = [
-  { id: 'custom',       label: 'Custom',                         desc: 'Enter values manually',                                                          podCPUm: '',   cpuUnit: 'm',     podMemReq: '',   podMemLim: '',   podEphGiB: '' },
-  { id: 'web-api',      label: 'Web API / REST Service',         desc: 'Lightweight HTTP service — 250m CPU, 512 MiB RAM',                               podCPUm: 250,  cpuUnit: 'm',     podMemReq: 512,  podMemLim: 512,  podEphGiB: 1 },
-  { id: 'microservice', label: 'Microservice (Java/Go)',         desc: 'Typical microservice — 500m CPU, 1 GiB RAM',                                     podCPUm: 500,  cpuUnit: 'm',     podMemReq: 1024, podMemLim: 1024, podEphGiB: 1 },
-  { id: 'jvm-app',      label: 'JVM Application (Spring Boot)',  desc: 'Java app with heap — 1 core CPU, 2 GiB RAM',                                    podCPUm: 1,    cpuUnit: 'cores', podMemReq: 2048, podMemLim: 2048, podEphGiB: 2 },
-  { id: 'nodejs',       label: 'Node.js Service',                desc: 'Single-threaded event loop — 250m CPU, 256 MiB RAM',                             podCPUm: 250,  cpuUnit: 'm',     podMemReq: 256,  podMemLim: 256,  podEphGiB: 1 },
-  { id: 'python-api',   label: 'Python API (FastAPI/Flask)',     desc: 'Python web service — 500m CPU, 512 MiB RAM',                                     podCPUm: 500,  cpuUnit: 'm',     podMemReq: 512,  podMemLim: 512,  podEphGiB: 1 },
-  { id: 'ml-inference', label: 'ML Inference',                   desc: 'Model serving, compute-heavy — 2 cores CPU, 2 GiB RAM',                          podCPUm: 2,    cpuUnit: 'cores', podMemReq: 2048, podMemLim: 2048, podEphGiB: 2 },
-  { id: 'redis',        label: 'Redis / In-Memory Cache',        desc: 'Memory-heavy cache — 500m CPU, 4 GiB RAM',                                       podCPUm: 500,  cpuUnit: 'm',     podMemReq: 4096, podMemLim: 4096, podEphGiB: 1 },
-  { id: 'postgres',     label: 'PostgreSQL / MySQL',             desc: 'Relational database — 1 core CPU, 2 GiB RAM, I/O intensive',                     podCPUm: 1,    cpuUnit: 'cores', podMemReq: 2048, podMemLim: 2048, podEphGiB: 10 },
-  { id: 'kafka',        label: 'Kafka Broker',                   desc: 'Message broker — 1 core CPU, 4 GiB RAM, high I/O',                               podCPUm: 1,    cpuUnit: 'cores', podMemReq: 4096, podMemLim: 4096, podEphGiB: 20 },
-  { id: 'elasticsearch',label: 'Elasticsearch Node',             desc: 'Search/analytics — 2 cores CPU, 8 GiB RAM',                                      podCPUm: 2,    cpuUnit: 'cores', podMemReq: 8192, podMemLim: 8192, podEphGiB: 10 },
-  { id: 'spark-exec',   label: 'Spark Executor',                 desc: 'Big data processing — 2 cores CPU, 8 GiB RAM',                                   podCPUm: 2,    cpuUnit: 'cores', podMemReq: 8192, podMemLim: 8192, podEphGiB: 5 },
-  { id: 'etl-job',      label: 'ETL / Batch Job',                desc: 'Data pipeline job — 500m CPU, 1 GiB RAM, ephemeral',                             podCPUm: 500,  cpuUnit: 'm',     podMemReq: 1024, podMemLim: 1024, podEphGiB: 5 },
-  { id: 'ci-runner',    label: 'CI/CD Runner',                   desc: 'Build agent — 1 core CPU, 2 GiB RAM, high ephemeral',                            podCPUm: 1,    cpuUnit: 'cores', podMemReq: 2048, podMemLim: 2048, podEphGiB: 20 },
-  { id: 'nginx-proxy',  label: 'Nginx / Envoy Proxy',            desc: 'Reverse proxy / sidecar — 100m CPU, 128 MiB RAM',                               podCPUm: 100,  cpuUnit: 'm',     podMemReq: 128,  podMemLim: 128,  podEphGiB: 1 },
+  { id: 'custom',       label: 'Custom',                         desc: 'Enter values manually',                                                          podCPUm: '',   cpuUnit: 'm',     podMemReq: '',   memUnit: 'MiB', podMemLim: '',   podEphGiB: '' },
+  { id: 'web-api',      label: 'Web API / REST Service',         desc: 'Lightweight HTTP service — 250m CPU, 512 MiB RAM',                               podCPUm: 250,  cpuUnit: 'm',     podMemReq: 512,  memUnit: 'MiB', podMemLim: 512,  podEphGiB: 1 },
+  { id: 'microservice', label: 'Microservice (Java/Go)',         desc: 'Typical microservice — 500m CPU, 1 GiB RAM',                                     podCPUm: 500,  cpuUnit: 'm',     podMemReq: 1024, memUnit: 'MiB', podMemLim: 1024, podEphGiB: 1 },
+  { id: 'jvm-app',      label: 'JVM Application (Spring Boot)',  desc: 'Java app with heap — 1 core CPU, 2 GiB RAM',                                    podCPUm: 1,    cpuUnit: 'cores', podMemReq: 2048, memUnit: 'MiB', podMemLim: 2048, podEphGiB: 2 },
+  { id: 'nodejs',       label: 'Node.js Service',                desc: 'Single-threaded event loop — 250m CPU, 256 MiB RAM',                             podCPUm: 250,  cpuUnit: 'm',     podMemReq: 256,  memUnit: 'MiB', podMemLim: 256,  podEphGiB: 1 },
+  { id: 'python-api',   label: 'Python API (FastAPI/Flask)',     desc: 'Python web service — 500m CPU, 512 MiB RAM',                                     podCPUm: 500,  cpuUnit: 'm',     podMemReq: 512,  memUnit: 'MiB', podMemLim: 512,  podEphGiB: 1 },
+  { id: 'ml-inference', label: 'ML Inference',                   desc: 'Model serving, compute-heavy — 2 cores CPU, 2 GiB RAM',                          podCPUm: 2,    cpuUnit: 'cores', podMemReq: 2048, memUnit: 'MiB', podMemLim: 2048, podEphGiB: 2 },
+  { id: 'redis',        label: 'Redis / In-Memory Cache',        desc: 'Memory-heavy cache — 500m CPU, 4 GiB RAM',                                       podCPUm: 500,  cpuUnit: 'm',     podMemReq: 4096, memUnit: 'MiB', podMemLim: 4096, podEphGiB: 1 },
+  { id: 'postgres',     label: 'PostgreSQL / MySQL',             desc: 'Relational database — 1 core CPU, 2 GiB RAM, I/O intensive',                     podCPUm: 1,    cpuUnit: 'cores', podMemReq: 2048, memUnit: 'MiB', podMemLim: 2048, podEphGiB: 10 },
+  { id: 'kafka',        label: 'Kafka Broker',                   desc: 'Message broker — 1 core CPU, 4 GiB RAM, high I/O',                               podCPUm: 1,    cpuUnit: 'cores', podMemReq: 4096, memUnit: 'MiB', podMemLim: 4096, podEphGiB: 20 },
+  { id: 'elasticsearch',label: 'Elasticsearch Node',             desc: 'Search/analytics — 2 cores CPU, 8 GiB RAM',                                      podCPUm: 2,    cpuUnit: 'cores', podMemReq: 8192, memUnit: 'MiB', podMemLim: 8192, podEphGiB: 10 },
+  { id: 'spark-exec',   label: 'Spark Executor',                 desc: 'Big data processing — 2 cores CPU, 8 GiB RAM',                                   podCPUm: 2,    cpuUnit: 'cores', podMemReq: 8192, memUnit: 'MiB', podMemLim: 8192, podEphGiB: 5 },
+  { id: 'etl-job',      label: 'ETL / Batch Job',                desc: 'Data pipeline job — 500m CPU, 1 GiB RAM, ephemeral',                             podCPUm: 500,  cpuUnit: 'm',     podMemReq: 1024, memUnit: 'MiB', podMemLim: 1024, podEphGiB: 5 },
+  { id: 'ci-runner',    label: 'CI/CD Runner',                   desc: 'Build agent — 1 core CPU, 2 GiB RAM, high ephemeral',                            podCPUm: 1,    cpuUnit: 'cores', podMemReq: 2048, memUnit: 'MiB', podMemLim: 2048, podEphGiB: 20 },
+  { id: 'nginx-proxy',  label: 'Nginx / Envoy Proxy',            desc: 'Reverse proxy / sidecar — 100m CPU, 128 MiB RAM',                               podCPUm: 100,  cpuUnit: 'm',     podMemReq: 128,  memUnit: 'MiB', podMemLim: 128,  podEphGiB: 1 },
 ];
 
 export function poolDefaults(poolId) {
@@ -227,7 +233,7 @@ export function poolDefaults(poolId) {
   };
   const overrides = {
     system: {
-      podProfiles: [{ name: 'System pods', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
+      podProfiles: [{ name: 'System pods', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', memUnit: 'MiB', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
       vmProfileIdx: 1, nodeVCPU: 4, nodeRamGiB: 16, rootDiskGiB: 100,
       kubeResCPUm: calcKubeReservedCPUm(4),
       kubeResMemMiB: calcKubeReservedMemMiB(16),
@@ -235,29 +241,29 @@ export function poolDefaults(poolId) {
       failureTolerance: 0, surgePct: 0, minNodes: 3, maxNodes: 3,
     },
     general: {
-      podProfiles: [{ name: 'General workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
+      podProfiles: [{ name: 'General workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', memUnit: 'MiB', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
     },
     cpuIntensive: {
-      podProfiles: [{ name: 'CPU workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
+      podProfiles: [{ name: 'CPU workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', memUnit: 'MiB', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
       vmProfileIdx: 6, nodeVCPU: 32, nodeRamGiB: 64, rootDiskGiB: 200,
       kubeResCPUm: calcKubeReservedCPUm(32),
       kubeResMemMiB: calcKubeReservedMemMiB(64),
       sysResCPUm: 1000, maxPodsNode: 50, minNodes: 2, maxNodes: 15,
     },
     memoryIntensive: {
-      podProfiles: [{ name: 'Memory workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
+      podProfiles: [{ name: 'Memory workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', memUnit: 'MiB', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
       vmProfileIdx: 5, nodeVCPU: 16, nodeRamGiB: 128, rootDiskGiB: 200,
       kubeResCPUm: calcKubeReservedCPUm(16),
       kubeResMemMiB: calcKubeReservedMemMiB(128),
       maxPodsNode: 30, minNodes: 2, maxNodes: 10,
     },
     ioIntensive: {
-      podProfiles: [{ name: 'I/O workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
+      podProfiles: [{ name: 'I/O workload', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', memUnit: 'MiB', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
       vmProfileIdx: 2, nodeVCPU: 8, nodeRamGiB: 32, rootDiskGiB: 500,
       surgePct: 0, minNodes: 3, maxNodes: 9,
     },
     batch: {
-      podProfiles: [{ name: 'Batch jobs', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
+      podProfiles: [{ name: 'Batch jobs', totalPods: '', podCPUm: '', cpuUnit: 'm', podMemReq: '', memUnit: 'MiB', podMemLim: '', podEphGiB: '', nodeProfileIdx: null, customVCPU: '', customRAM: '' }],
       failureTolerance: 2, surgePct: 10, minNodes: 0, maxNodes: 30,
     },
   };
@@ -274,7 +280,7 @@ export function poolDefaults(poolId) {
  */
 export function computeRecommendedHardware(profile) {
   const cpuM = normalizeCPUToMillicores(profile.podCPUm, profile.cpuUnit || 'm');
-  const memMiB = parseFloat(profile.podMemReq) || 0;
+  const memMiB = normalizeMemoryToMiB(profile.podMemReq, profile.memUnit || 'MiB');
   if (!cpuM || !memMiB) return null;
 
   const memGiB = memMiB / 1024;
@@ -411,7 +417,7 @@ function calculateGroup(groupProfiles, hardware, poolState) {
     const cpuMillicores = normalizeCPUToMillicores(p.podCPUm, p.cpuUnit || 'm');
     return sum + (parseFloat(p.totalPods) || 0) * cpuMillicores;
   }, 0);
-  const totalMemReq = groupProfiles.reduce((sum, p) => sum + (parseFloat(p.totalPods) || 0) * (parseFloat(p.podMemReq) || 0), 0);
+  const totalMemReq = groupProfiles.reduce((sum, p) => sum + (parseFloat(p.totalPods) || 0) * normalizeMemoryToMiB(p.podMemReq, p.memUnit || 'MiB'), 0);
   const weightedAvgCPUm = totalPods > 0 ? totalCPUReq / totalPods : 0;
   const weightedAvgMemReq = totalPods > 0 ? totalMemReq / totalPods : 0;
 
@@ -450,7 +456,7 @@ function calculateGroup(groupProfiles, hardware, poolState) {
   // Edge case: single pod larger than node allocatable
   const _exceedingProfile = groupProfiles.find(p => {
     const cpuM = normalizeCPUToMillicores(p.podCPUm, p.cpuUnit || 'm');
-    const memMiB = parseFloat(p.podMemReq) || 0;
+    const memMiB = normalizeMemoryToMiB(p.podMemReq, p.memUnit || 'MiB');
     return (cpuM > 0 && cpuM > allocCPUm) || (memMiB > 0 && memMiB > allocMemMiB);
   }) || null;
   const edgeCaseWarning = _exceedingProfile?.name || null;
@@ -460,7 +466,7 @@ function calculateGroup(groupProfiles, hardware, poolState) {
     ? normalizeCPUToMillicores(_exceedingProfile.podCPUm, _exceedingProfile.cpuUnit || 'm')
     : 0;
   const exceedingProfileMemMiB = isPodExceedsNode
-    ? (parseFloat(_exceedingProfile.podMemReq) || 0)
+    ? normalizeMemoryToMiB(_exceedingProfile.podMemReq, _exceedingProfile.memUnit || 'MiB')
     : 0;
   // Minimum node hardware needed for the exceeding pod to be schedulable
   const minRequiredNodeCPUm = isPodExceedsNode
@@ -497,9 +503,9 @@ function calculateGroup(groupProfiles, hardware, poolState) {
     minRequiredNodeVCPU,
     minRequiredNodeRamGiB,
     bindingConstraint: demandBindingConstraint,
-    baseNodes, finalNodes, totalPods,
-    totalClusterVCPU: finalNodes * nodeVCPU,
-    totalClusterMemGiB: finalNodes * nodeRamGiB,
+    baseNodes, finalNodes: isPodExceedsNode ? 0 : finalNodes, totalPods,
+    totalClusterVCPU: isPodExceedsNode ? 0 : finalNodes * nodeVCPU,
+    totalClusterMemGiB: isPodExceedsNode ? 0 : finalNodes * nodeRamGiB,
     podAggrCPUm: totalCPUReq,
     podAggrMemGiB: +(totalMemReq / 1024).toFixed(1),
     profileCount: groupProfiles.length,
@@ -549,7 +555,9 @@ export function calculate(s) {
   const qos = profiles.length > 0
     ? profiles.reduce((worst, p) => {
         const cpuMillicores = normalizeCPUToMillicores(p.podCPUm, p.cpuUnit || 'm');
-        const q = getQoS(cpuMillicores, parseFloat(p.podMemReq) || 0, parseFloat(p.podMemLim) || 0);
+        const memReqMiB = normalizeMemoryToMiB(p.podMemReq, p.memUnit || 'MiB');
+        const memLimMiB = normalizeMemoryToMiB(p.podMemLim, p.memUnit || 'MiB');
+        const q = getQoS(cpuMillicores, memReqMiB, memLimMiB);
         return qosRank[q] < qosRank[worst] ? q : worst;
       }, 'Guaranteed')
     : 'BestEffort';
