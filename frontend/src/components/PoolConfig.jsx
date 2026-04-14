@@ -252,7 +252,7 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
               </div>
 
               {/* Pool recommendation based on Mem:CPU ratio */}
-              {suggestion && (
+              {suggestion && !r?.isPodExceedsNode && (
                 <div className={`pool-suggestion-banner ${isCorrectPool ? 'pool-suggestion-match' : 'pool-suggestion-mismatch'}`}
                      role="status"
                      aria-label={isCorrectPool ? 'Workload matches current pool classification' : 'Workload may be better suited for a different pool'}>
@@ -314,15 +314,21 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
         {hasResult ? (
           <div className="binding-row">
             <span className="binding-label">Binding constraint:</span>
-            <span className={`binding-chip ${r.bindingConstraint?.toLowerCase()}`}>
-              {r.bindingConstraint}
-            </span>
-            <span className="binding-detail">
-              nodes by CPU: {r.nodes_needed_cpu ?? '—'} · nodes by memory: {r.nodes_needed_memory ?? '—'} · base N: {r.baseNodes}
-              {r.edgeCaseWarning && (
-                <span style={{ color: '#854F0B', fontWeight: 600 }}> · ⚠ Pod "{r.edgeCaseWarning}" requests exceed node allocatable capacity</span>
-              )}
-            </span>
+            {r.isPodExceedsNode ? (
+              <span className="binding-detail" style={{ color: '#991b1b', fontWeight: 600 }}>
+                ⚠ Pod &quot;{r.exceedingProfileName}&quot; exceeds node allocatable capacity —
+                minimum node required: <strong>{r.exceedingGroupMinRequiredNodeVCPU} vCPU</strong> / <strong>{r.exceedingGroupMinRequiredNodeRamGiB} GiB RAM</strong>
+              </span>
+            ) : (
+              <>
+                <span className={`binding-chip ${r.bindingConstraint?.toLowerCase()}`}>
+                  {r.bindingConstraint}
+                </span>
+                <span className="binding-detail">
+                  nodes by CPU: {r.nodes_needed_cpu ?? '—'} · nodes by memory: {r.nodes_needed_memory ?? '—'} · base N: {r.baseNodes}
+                </span>
+              </>
+            )}
           </div>
         ) : (
           <div className="binding-row binding-row-empty">
@@ -335,12 +341,21 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
         {hasResult && r.nodePoolBreakdown && r.nodePoolBreakdown.length > 0 && (
           <div className="node-pool-breakdown" style={{ borderColor: meta.color + '40' }}>
             <div className="node-pool-breakdown-header">
-              <div className="node-pool-breakdown-title" style={{ color: meta.color }}>
-                Required Worker Nodes — Node Pool Breakdown
+              <div className="node-pool-breakdown-title" style={{ color: r.isPodExceedsNode ? '#991b1b' : meta.color }}>
+                {r.isPodExceedsNode ? '⚠ Pod Exceeds Node Capacity — Minimum Node Hardware Required' : 'Required Worker Nodes — Node Pool Breakdown'}
               </div>
               <div className="node-pool-breakdown-subtitle">
-                {r.nodePoolBreakdown.length} node pool{r.nodePoolBreakdown.length !== 1 ? 's' : ''} in {meta.label} · Total: <strong style={{ color: meta.color }}>{r.finalNodes} nodes</strong>
-                {' '}(sum of all node pool groups)
+                {r.isPodExceedsNode ? (
+                  <span style={{ color: '#991b1b' }}>
+                    Pod &quot;{r.exceedingProfileName}&quot; cannot be scheduled on the current node hardware.
+                    Minimum node size needed: <strong>{r.exceedingGroupMinRequiredNodeVCPU} vCPU</strong> / <strong>{r.exceedingGroupMinRequiredNodeRamGiB} GiB RAM</strong>
+                  </span>
+                ) : (
+                  <>
+                    {r.nodePoolBreakdown.length} node pool{r.nodePoolBreakdown.length !== 1 ? 's' : ''} in {meta.label} · Total: <strong style={{ color: meta.color }}>{r.finalNodes} nodes</strong>
+                    {' '}(sum of all node pool groups)
+                  </>
+                )}
               </div>
             </div>
             <div className="node-pool-breakdown-table">
@@ -349,8 +364,8 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
                 <span className="np-cell np-selection">Selection</span>
                 <span className="np-cell np-profiles">Profiles</span>
                 <span className="np-cell np-pods">Pods</span>
-                <span className="np-cell np-nodes">Nodes</span>
-                <span className="np-cell np-resources">vCPU / RAM</span>
+                <span className="np-cell np-nodes">{r.isPodExceedsNode ? 'Min vCPU' : 'Nodes'}</span>
+                <span className="np-cell np-resources">{r.isPodExceedsNode ? 'Min RAM' : 'vCPU / RAM'}</span>
               </div>
               {r.nodePoolBreakdown.map((group, gi) => {
                 const src = group.hardware.source || 'inherit';
@@ -362,7 +377,7 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
                   custom: 'Custom',
                 }[src] || src;
                 return (
-                  <div key={gi} className="np-row" style={{ borderLeftColor: meta.color }}>
+                  <div key={gi} className="np-row" style={{ borderLeftColor: group.isPodExceedsNode ? '#991b1b' : meta.color }}>
                     <span className="np-cell np-hw">
                       <strong>{group.hardware.label}</strong>
                       <span className="np-hw-spec">{group.nodeVCPU} vCPU / {group.nodeRamGiB} GiB</span>
@@ -377,60 +392,103 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
                       {group.profileCount}
                     </span>
                     <span className="np-cell np-pods">{group.totalPods}</span>
-                    <span className="np-cell np-nodes" style={{ color: meta.color }}>
-                      <strong>{group.finalNodes}</strong>
-                    </span>
-                    <span className="np-cell np-resources">
-                      {group.totalClusterVCPU}c · {group.totalClusterMemGiB}G
-                    </span>
+                    {group.isPodExceedsNode ? (
+                      <>
+                        <span className="np-cell np-nodes" style={{ color: '#991b1b' }}>
+                          <strong>≥{group.minRequiredNodeVCPU}c</strong>
+                        </span>
+                        <span className="np-cell np-resources" style={{ color: '#991b1b' }}>
+                          ≥{group.minRequiredNodeRamGiB} GiB
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="np-cell np-nodes" style={{ color: meta.color }}>
+                          <strong>{group.finalNodes}</strong>
+                        </span>
+                        <span className="np-cell np-resources">
+                          {group.totalClusterVCPU}c · {group.totalClusterMemGiB}G
+                        </span>
+                      </>
+                    )}
                   </div>
                 );
               })}
-              <div className="np-row np-total" style={{ background: meta.bg + '80', borderLeftColor: meta.color }}>
-                <span className="np-cell np-hw"><strong>POOL TOTAL</strong></span>
+              <div className="np-row np-total" style={{ background: meta.bg + '80', borderLeftColor: r.isPodExceedsNode ? '#991b1b' : meta.color }}>
+                <span className="np-cell np-hw"><strong>{r.isPodExceedsNode ? 'MIN REQUIRED' : 'POOL TOTAL'}</strong></span>
                 <span className="np-cell np-selection">—</span>
                 <span className="np-cell np-profiles">—</span>
                 <span className="np-cell np-pods"><strong>{r.totalPods}</strong></span>
-                <span className="np-cell np-nodes" style={{ color: meta.color }}>
-                  <strong>{r.finalNodes}</strong>
-                </span>
-                <span className="np-cell np-resources">
-                  <strong>{r.totalClusterVCPU}c · {r.totalClusterMemGiB}G</strong>
-                </span>
+                {r.isPodExceedsNode ? (
+                  <>
+                    <span className="np-cell np-nodes" style={{ color: '#991b1b' }}>
+                      <strong>≥{r.exceedingGroupMinRequiredNodeVCPU}c</strong>
+                    </span>
+                    <span className="np-cell np-resources" style={{ color: '#991b1b' }}>
+                      <strong>≥{r.exceedingGroupMinRequiredNodeRamGiB} GiB RAM</strong>
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="np-cell np-nodes" style={{ color: meta.color }}>
+                      <strong>{r.finalNodes}</strong>
+                    </span>
+                    <span className="np-cell np-resources">
+                      <strong>{r.totalClusterVCPU}c · {r.totalClusterMemGiB}G</strong>
+                    </span>
+                  </>
+                )}
               </div>
             </div>
 
             {/* Selection Logic description — explains the breakup and selection reasoning */}
             <div className="node-pool-selection-logic">
-              <div className="selection-logic-title" style={{ color: meta.color }}>Node Pool Selection Logic</div>
-              <div className="selection-logic-summary">
-                This pool has <strong>{r.nodePoolBreakdown.length} node pool{r.nodePoolBreakdown.length !== 1 ? 's' : ''}</strong>,
-                hosting <strong>{r.totalPods}</strong> pods on a total of <strong style={{ color: meta.color }}>{r.finalNodes} worker nodes</strong>.
-                Each node pool is formed by grouping pod profiles that share the same node hardware configuration.
+              <div className="selection-logic-title" style={{ color: r.isPodExceedsNode ? '#991b1b' : meta.color }}>
+                {r.isPodExceedsNode ? 'Node Hardware Sizing Guidance' : 'Node Pool Selection Logic'}
               </div>
-              <ul className="selection-logic-list">
-                {r.nodePoolBreakdown.map((group, gi) => (
-                  <li key={gi}>
-                    <strong>Node Pool {gi + 1}</strong> \u2014 <em>{group.hardware.label}</em> ({group.nodeVCPU} vCPU / {group.nodeRamGiB} GiB):
-                    {' '}<strong>{group.finalNodes} nodes</strong> serving{' '}
-                    {group.profileNames.filter(n => n).length > 0
-                      ? <>profile{group.profileNames.length !== 1 ? 's' : ''} <em>{group.profileNames.filter(n => n).join(', ')}</em></>
-                      : <>{group.profileCount} profile{group.profileCount !== 1 ? 's' : ''}</>}.
-                    {' '}<span className="selection-logic-reason">Selection: {group.hardware.reason || 'Pool default'}.</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="selection-logic-formula">
-                <strong>Total worker nodes in {meta.label}</strong> ={' '}
-                {r.nodePoolBreakdown.map((g, i) => (
-                  <span key={i}>
-                    {i > 0 && ' + '}
-                    {g.finalNodes}
-                  </span>
-                ))}
-                {' = '}
-                <strong style={{ color: meta.color }}>{r.finalNodes} nodes</strong>
-              </div>
+              {r.isPodExceedsNode ? (
+                <>
+                  <div className="selection-logic-summary">
+                    Pod <strong>&quot;{r.exceedingProfileName}&quot;</strong> requests more CPU or memory than the current node&apos;s allocatable capacity.
+                    To schedule this pod, the node hardware must be upgraded to at least:
+                  </div>
+                  <ul className="selection-logic-list">
+                    <li>Minimum <strong>{r.exceedingGroupMinRequiredNodeVCPU} vCPU</strong> (pod CPU request + kube-reserved + system-reserved + DaemonSet overhead)</li>
+                    <li>Minimum <strong>{r.exceedingGroupMinRequiredNodeRamGiB} GiB RAM</strong> (pod memory request + kube-reserved + system-reserved + eviction threshold + DaemonSet overhead)</li>
+                  </ul>
+                </>
+              ) : (
+                <>
+                  <div className="selection-logic-summary">
+                    This pool has <strong>{r.nodePoolBreakdown.length} node pool{r.nodePoolBreakdown.length !== 1 ? 's' : ''}</strong>,
+                    hosting <strong>{r.totalPods}</strong> pods on a total of <strong style={{ color: meta.color }}>{r.finalNodes} worker nodes</strong>.
+                    Each node pool is formed by grouping pod profiles that share the same node hardware configuration.
+                  </div>
+                  <ul className="selection-logic-list">
+                    {r.nodePoolBreakdown.map((group, gi) => (
+                      <li key={gi}>
+                        <strong>Node Pool {gi + 1}</strong> \u2014 <em>{group.hardware.label}</em> ({group.nodeVCPU} vCPU / {group.nodeRamGiB} GiB):
+                        {' '}<strong>{group.finalNodes} nodes</strong> serving{' '}
+                        {group.profileNames.filter(n => n).length > 0
+                          ? <>profile{group.profileNames.length !== 1 ? 's' : ''} <em>{group.profileNames.filter(n => n).join(', ')}</em></>
+                          : <>{group.profileCount} profile{group.profileCount !== 1 ? 's' : ''}</>}.
+                        {' '}<span className="selection-logic-reason">Selection: {group.hardware.reason || 'Pool default'}.</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="selection-logic-formula">
+                    <strong>Total worker nodes in {meta.label}</strong> ={' '}
+                    {r.nodePoolBreakdown.map((g, i) => (
+                      <span key={i}>
+                        {i > 0 && ' + '}
+                        {g.finalNodes}
+                      </span>
+                    ))}
+                    {' = '}
+                    <strong style={{ color: meta.color }}>{r.finalNodes} nodes</strong>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         )}
