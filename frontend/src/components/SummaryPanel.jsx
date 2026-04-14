@@ -252,19 +252,33 @@ export default function SummaryPanel({ activePool, pools, poolResults, clusterAg
       {activeR ? (
         <div className="agg-section">
           <div className="breakdown-title">Active pool — per-node metrics</div>
-          <div className="agg-grid">
-            {[
-              ['Binding constraint', activeR.bindingConstraint, activeR.bindingConstraint === 'CPU' ? 'CPU-bound' : 'Memory-bound'],
-              ['Required nodes', activeR.finalNodes, `N+${activeR.failureTolerance ?? 1} + surge`],
-              ['Pod CPU total', `${activeR.podAggrCPUm}m`, 'requested'],
-              ['Pod mem total', `${activeR.podAggrMemGiB} GiB`, 'requested'],
-            ].map(([l, v, u]) => (
-              <div key={l} className="agg-cell">
-                <div className="agg-label">{l}</div>
-                <div className="agg-val">{v} <span className="agg-unit">{u}</span></div>
+          {activeR.isPodExceedsNode ? (
+            <div style={{ padding: '10px 0' }}>
+              <div style={{ fontSize: 12, color: '#991b1b', fontWeight: 700, marginBottom: 6 }}>
+                ⚠ Pod exceeds node capacity
               </div>
-            ))}
-          </div>
+              <div style={{ fontSize: 12, color: '#991b1b', marginBottom: 4 }}>
+                Pod &quot;{activeR.exceedingProfileName}&quot; cannot be scheduled on the current node hardware.
+              </div>
+              <div style={{ fontSize: 12, color: '#991b1b' }}>
+                Minimum node required: <strong>{activeR.exceedingGroupMinRequiredNodeVCPU} vCPU</strong> / <strong>{activeR.exceedingGroupMinRequiredNodeRamGiB} GiB RAM</strong>
+              </div>
+            </div>
+          ) : (
+            <div className="agg-grid">
+              {[
+                ['Binding constraint', activeR.bindingConstraint, activeR.bindingConstraint === 'CPU' ? 'CPU-bound' : 'Memory-bound'],
+                ['Required nodes', activeR.finalNodes, `N+${activeR.failureTolerance ?? 1} + surge`],
+                ['Pod CPU total', `${activeR.podAggrCPUm}m`, 'requested'],
+                ['Pod mem total', `${activeR.podAggrMemGiB} GiB`, 'requested'],
+              ].map(([l, v, u]) => (
+                <div key={l} className="agg-cell">
+                  <div className="agg-label">{l}</div>
+                  <div className="agg-val">{v} <span className="agg-unit">{u}</span></div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ) : null}
 

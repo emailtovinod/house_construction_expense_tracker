@@ -185,6 +185,7 @@ export function classifyByMemCpuRatio(memMiB, cpuMillicores) {
   const memGiB = memMiB / 1024;
   const cpuCores = cpuMillicores / 1000;
   const ratio = memGiB / cpuCores;
+  if (ratio <= 0) return null;
   if (ratio <= 2) return { pool: 'cpuIntensive', ratio: ratio.toFixed(1), label: 'CPU Intensive' };
   if (ratio >= 8) return { pool: 'memoryIntensive', ratio: ratio.toFixed(1), label: 'Memory Intensive' };
   return { pool: 'general', ratio: ratio.toFixed(1), label: 'General Purpose' };
@@ -461,6 +462,15 @@ function calculateGroup(groupProfiles, hardware, poolState) {
   const exceedingProfileMemMiB = isPodExceedsNode
     ? (parseFloat(_exceedingProfile.podMemReq) || 0)
     : 0;
+  // Minimum node hardware needed for the exceeding pod to be schedulable
+  const minRequiredNodeCPUm = isPodExceedsNode
+    ? exceedingProfileCPUm + kubeResCPUm + s.sysResCPUm + dsTotalCPUm
+    : 0;
+  const minRequiredNodeMemMiB = isPodExceedsNode
+    ? exceedingProfileMemMiB + kubeResMemMiB + s.sysResMemMiB + s.evictMemMiB + dsTotalMemMiB
+    : 0;
+  const minRequiredNodeVCPU = isPodExceedsNode ? Math.ceil(minRequiredNodeCPUm / 1000) : 0;
+  const minRequiredNodeRamGiB = isPodExceedsNode ? Math.ceil(minRequiredNodeMemMiB / 1024) : 0;
   // Binding constraint: which dimension drives the node count
   const demandBindingConstraint = nodes_needed_cpu >= nodes_needed_memory ? 'CPU' : 'Memory';
 
@@ -482,6 +492,10 @@ function calculateGroup(groupProfiles, hardware, poolState) {
     exceedingProfileMemMiB,
     minRequiredCPUm: exceedingProfileCPUm,
     minRequiredMemMiB: exceedingProfileMemMiB,
+    minRequiredNodeCPUm,
+    minRequiredNodeMemMiB,
+    minRequiredNodeVCPU,
+    minRequiredNodeRamGiB,
     bindingConstraint: demandBindingConstraint,
     baseNodes, finalNodes, totalPods,
     totalClusterVCPU: finalNodes * nodeVCPU,
@@ -607,6 +621,8 @@ export function calculate(s) {
     exceedingGroupNodeRamGiB: exceedingGroup?.nodeRamGiB ?? null,
     exceedingGroupAllocCPUm: exceedingGroup?.allocCPUm ?? null,
     exceedingGroupAllocMemMiB: exceedingGroup?.allocMemMiB ?? null,
+    exceedingGroupMinRequiredNodeVCPU: exceedingGroup?.minRequiredNodeVCPU ?? null,
+    exceedingGroupMinRequiredNodeRamGiB: exceedingGroup?.minRequiredNodeRamGiB ?? null,
     suggestedVmLabel,
     suggestedVmVCPU,
     suggestedVmRamGiB,
