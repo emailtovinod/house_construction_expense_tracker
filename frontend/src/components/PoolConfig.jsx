@@ -449,7 +449,7 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
               {r.isPodExceedsNode ? (
                 <>
                   <div className="selection-logic-summary">
-                    Pod <strong>&quot;{r.exceedingProfileName}&quot;</strong> requests more CPU or memory than the current node&apos;s allocatable capacity.
+                    Pod <strong>&quot;{r.exceedingProfileName}&quot;</strong> requests more CPU or memory than the current node&#39;s allocatable capacity.
                     To schedule this pod, the node hardware must be upgraded to at least:
                   </div>
                   <ul className="selection-logic-list">
