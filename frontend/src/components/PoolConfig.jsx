@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { VM_PROFILES, POOL_META, NODE_TYPE_PROFILES, WORKLOAD_PRESETS, generateRecommendations, normalizeCPUToMillicores, classifyByMemCpuRatio, computeRecommendedHardware } from "../utils/calculations";
-import { Field, CpuField, ToggleField, SubSection, SectionCard } from './Field';
+import { VM_PROFILES, POOL_META, NODE_TYPE_PROFILES, WORKLOAD_PRESETS, generateRecommendations, normalizeCPUToMillicores, normalizeMemoryToMiB, classifyByMemCpuRatio, computeRecommendedHardware } from "../utils/calculations";
+import { Field, CpuField, MemoryField, ToggleField, SubSection, SectionCard } from './Field';
 
 
 export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, onNodeType, onReset, onCalculate, setKubeEdited, onAddProfile, onRemoveProfile, onUpdateProfile, onResetProfile, onApplyWorkloadPreset }) {
@@ -18,7 +18,7 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
   /** Compute pool recommendation for a profile based on mem:cpu ratio */
   function getPoolSuggestion(profile) {
     const cpuM = normalizeCPUToMillicores(profile.podCPUm, profile.cpuUnit || 'm');
-    const memMiB = parseFloat(profile.podMemReq) || 0;
+    const memMiB = normalizeMemoryToMiB(profile.podMemReq, profile.memUnit || 'MiB');
     if (!cpuM || !memMiB) return null;
     return classifyByMemCpuRatio(memMiB, cpuM);
   }
@@ -43,7 +43,7 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
         </div>
         <div className="pool-info-right">
           <div className="pool-kpi">
-            <span className="kpi-val" style={{ color: meta.color }}>{hasResult ? r.finalNodes : '—'}</span>
+            <span className="kpi-val" style={{ color: r?.isPodExceedsNode ? '#991b1b' : meta.color }}>{hasResult ? (r.isPodExceedsNode ? '⚠' : r.finalNodes) : '—'}</span>
             <span className="kpi-lbl">nodes</span>
           </div>
           <div className="pool-kpi">
@@ -240,14 +240,28 @@ export default function PoolConfig({ poolId, s, r, onField, onNum, onVmProfile, 
                   cpuUnit={profile.cpuUnit || 'm'}
                   onUnitChange={u => onUpdateProfile(idx, 'cpuUnit', u)}
                 />
-                <Field label="Memory request / pod" desc="MiB of memory per pod. Memory is non-compressible — pods are OOM-killed when usage exceeds the limit. Memory limit is auto-set to match (Guaranteed QoS)." value={profile.podMemReq} onChange={v => {
-                  onUpdateProfile(idx, 'podMemReq', v);
-                  // Auto-set memory limit = memory request for Guaranteed QoS
-                  onUpdateProfile(idx, 'podMemLim', v);
-                }} unit="MiB" />
+                <MemoryField
+                  label="Memory request / pod"
+                  desc="Memory per pod. Non-compressible — pods are OOM-killed when usage exceeds the limit. Enter in MiB or GiB. Memory limit is auto-set to match (Guaranteed QoS)."
+                  value={profile.podMemReq}
+                  onChange={v => {
+                    onUpdateProfile(idx, 'podMemReq', v);
+                    // Auto-set memory limit = memory request for Guaranteed QoS
+                    onUpdateProfile(idx, 'podMemLim', v);
+                  }}
+                  memUnit={profile.memUnit || 'MiB'}
+                  onUnitChange={u => onUpdateProfile(idx, 'memUnit', u)}
+                />
               </div>
               <div className="field-grid-2" style={{ marginTop: 10 }}>
-                <Field label="Memory limit / pod" desc="Hard memory ceiling. Defaults to match memory request (Guaranteed QoS). Increase for Burstable QoS. Equal to request = Guaranteed (evicted last)." value={profile.podMemLim} onChange={v => onUpdateProfile(idx, 'podMemLim', v)} unit="MiB" />
+                <MemoryField
+                  label="Memory limit / pod"
+                  desc="Hard memory ceiling. Defaults to match memory request (Guaranteed QoS). Increase for Burstable QoS. Equal to request = Guaranteed (evicted last)."
+                  value={profile.podMemLim}
+                  onChange={v => onUpdateProfile(idx, 'podMemLim', v)}
+                  memUnit={profile.memUnit || 'MiB'}
+                  onUnitChange={u => onUpdateProfile(idx, 'memUnit', u)}
+                />
                 <Field label="Ephemeral storage / pod" desc="Log and emptyDir space per pod. Pods exceeding this are evicted immediately with no grace period." value={profile.podEphGiB} onChange={v => onUpdateProfile(idx, 'podEphGiB', v)} unit="GiB" />
               </div>
 

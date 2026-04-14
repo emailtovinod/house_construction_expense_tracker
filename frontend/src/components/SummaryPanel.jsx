@@ -79,6 +79,7 @@ function PoolRow({ id, pool, result, active }) {
   );
   const hasResult = !!result;
   const hasMultipleNodePools = hasResult && result.hasMultipleNodePools;
+  const exceedsNode = hasResult && result.isPodExceedsNode;
   return (
     <>
       <div className={`pool-row-item${active ? ' active-pool-row' : ''}`} style={active ? { borderLeft: `3px solid ${meta.color}` } : {}}>
@@ -88,9 +89,9 @@ function PoolRow({ id, pool, result, active }) {
           <span className="pool-row-scale" style={{ color: meta.color }}>{meta.scaleType}{hasMultipleNodePools ? ` · ${result.nodePoolBreakdown.length} node pools` : ''}</span>
         </div>
         <div className="pool-row-nums">
-          <span className="pool-num" title="Required nodes">{hasResult ? result.finalNodes : '—'}<span className="pool-num-unit">n</span></span>
-          <span className="pool-num" title="vCPU total">{hasResult ? result.totalClusterVCPU : '—'}<span className="pool-num-unit">c</span></span>
-          <span className="pool-num" title="Memory GiB">{hasResult ? result.totalClusterMemGiB : '—'}<span className="pool-num-unit">G</span></span>
+          <span className="pool-num" title={exceedsNode ? 'Pod exceeds node capacity' : 'Required nodes'} style={exceedsNode ? { color: '#991b1b' } : {}}>{hasResult ? (exceedsNode ? '⚠' : result.finalNodes) : '—'}<span className="pool-num-unit">{exceedsNode ? '' : 'n'}</span></span>
+          <span className="pool-num" title="vCPU total">{hasResult ? (exceedsNode ? '⚠' : result.totalClusterVCPU) : '—'}<span className="pool-num-unit">{exceedsNode ? '' : 'c'}</span></span>
+          <span className="pool-num" title="Memory GiB">{hasResult ? (exceedsNode ? '⚠' : result.totalClusterMemGiB) : '—'}<span className="pool-num-unit">{exceedsNode ? '' : 'G'}</span></span>
         </div>
       </div>
       {hasMultipleNodePools && result.nodePoolBreakdown.map((group, gi) => (
@@ -102,9 +103,9 @@ function PoolRow({ id, pool, result, active }) {
             </span>
           </div>
           <div className="pool-row-nums">
-            <span className="pool-num" style={{ fontSize: 10 }}>{group.finalNodes}<span className="pool-num-unit">n</span></span>
-            <span className="pool-num" style={{ fontSize: 10 }}>{group.totalClusterVCPU}<span className="pool-num-unit">c</span></span>
-            <span className="pool-num" style={{ fontSize: 10 }}>{group.totalClusterMemGiB}<span className="pool-num-unit">G</span></span>
+            <span className="pool-num" style={{ fontSize: 10, ...(group.isPodExceedsNode ? { color: '#991b1b' } : {}) }}>{group.isPodExceedsNode ? '⚠' : group.finalNodes}<span className="pool-num-unit">{group.isPodExceedsNode ? '' : 'n'}</span></span>
+            <span className="pool-num" style={{ fontSize: 10 }}>{group.isPodExceedsNode ? '⚠' : group.totalClusterVCPU}<span className="pool-num-unit">{group.isPodExceedsNode ? '' : 'c'}</span></span>
+            <span className="pool-num" style={{ fontSize: 10 }}>{group.isPodExceedsNode ? '⚠' : group.totalClusterMemGiB}<span className="pool-num-unit">{group.isPodExceedsNode ? '' : 'G'}</span></span>
           </div>
         </div>
       ))}
@@ -117,6 +118,7 @@ export default function SummaryPanel({ activePool, pools, poolResults, clusterAg
   const activeS = pools[activePool];
   const qosColors = { Guaranteed: '#0F6E56', Burstable: '#854F0B', BestEffort: '#991b1b' };
   const hasAnyResults = Object.keys(poolResults).length > 0;
+  const anyPodExceedsNode = Object.values(poolResults).some(r => r.isPodExceedsNode);
 
   // Flash animation when a new calculation completes
   const prevResultsRef = useRef(poolResults);
@@ -155,8 +157,8 @@ export default function SummaryPanel({ activePool, pools, poolResults, clusterAg
       <div className="metrics-grid">
         <div className="metric-card">
           <div className="metric-label">Total nodes</div>
-          <div className="metric-value large" style={{ color: '#185FA5' }}>{hasAnyResults ? clusterAgg.grandTotalNodes : '—'}</div>
-          <div className="metric-unit">{hasAnyResults ? `${clusterAgg.workerNodes} worker + ${clusterAgg.cpNodes} CP` : '\u00a0'}</div>
+          <div className="metric-value large" style={{ color: '#185FA5' }}>{hasAnyResults ? clusterAgg.grandTotalNodes : '—'}{anyPodExceedsNode && <span style={{ color: '#991b1b', fontSize: 14, marginLeft: 4 }}>⚠</span>}</div>
+          <div className="metric-unit">{hasAnyResults ? (anyPodExceedsNode ? 'some pools excluded — pod exceeds node' : `${clusterAgg.workerNodes} worker + ${clusterAgg.cpNodes} CP`) : '\u00a0'}</div>
         </div>
         <div className="metric-card">
           <div className="metric-label">Total vCPU</div>
