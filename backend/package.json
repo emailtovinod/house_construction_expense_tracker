@@ -1,19 +1,30 @@
 {
-  "name": "k8s-sizing-backend",
+  "name": "home-expense-tracker-backend",
   "version": "1.0.0",
   "private": true,
+  "description": "Backend API for the Home Construction Expense Tracker",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev":   "nodemon src/server.js"
+    "dev": "nodemon src/server.js",
+    "seed": "node src/seed.js"
   },
   "dependencies": {
-    "cors":    "^2.8.5",
-    "express": "^4.18.2",
-    "pdfkit":  "^0.14.0"
+    "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^11.3.0",
+    "cookie-parser": "^1.4.6",
+    "cors": "^2.8.5",
+    "csv-parse": "^5.5.6",
+    "csv-stringify": "^6.5.1",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^1.4.5-lts.1",
+    "uuid": "^9.0.1",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
-    "nodemon": "^3.0.0"
+    "nodemon": "^3.1.4"
   },
   "engines": {
     "node": ">=18"

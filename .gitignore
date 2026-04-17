@@ -1,4 +1,15 @@
 node_modules/
 dist/
+build/
 .env
+.env.*
+!.env.example
 *.log
+.DS_Store
+
+# SQLite / uploads created at runtime
+backend/data/
+
+# Editor / OS
+.idea/
+.vscode/

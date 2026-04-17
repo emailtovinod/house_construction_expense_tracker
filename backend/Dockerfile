@@ -1,29 +1,18 @@
-# ── Production image ───────────────────────────────────────────────────────────
 FROM node:20-alpine
 
-# Install dumb-init for proper PID 1 signal handling
-RUN apk add --no-cache dumb-init wget
-
-# Create non-root user for security
-RUN addgroup -g 1001 -S nodejs && adduser -S nodeapp -u 1001
+RUN apk add --no-cache python3 make g++ \
+    && addgroup -S app && adduser -S app -G app
 
 WORKDIR /app
-
-# Copy dependency manifests first for layer caching
 COPY package.json ./
-RUN npm install --omit=dev && npm cache clean --force
+RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
 
-# Copy application source
-COPY src/ ./src/
+COPY src ./src
+RUN mkdir -p /app/data/uploads && chown -R app:app /app
 
-# Own the app directory
-RUN chown -R nodeapp:nodejs /app
-USER nodeapp
-
+USER app
+ENV NODE_ENV=production PORT=3001 DATA_DIR=/app/data
 EXPOSE 3001
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
   CMD wget -qO- http://localhost:3001/api/health || exit 1
-
-ENTRYPOINT ["dumb-init", "--"]
 CMD ["node", "src/server.js"]
